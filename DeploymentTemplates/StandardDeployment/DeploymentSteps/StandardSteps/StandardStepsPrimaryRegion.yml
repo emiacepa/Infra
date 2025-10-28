@@ -1,0 +1,50 @@
+parameters:
+name: serviceConnection
+    type: string
+
+name: displayName
+    type: string
+
+name: resourceType
+    type: string
+
+name: parametersFileName
+    type: string
+
+name: condition
+    type: string
+
+name: retryCount
+    type: string
+    default: "0"
+
+name: continueOnError
+    type: boolean
+    default: false
+steps:
+task: AzureCLI@2
+    displayName: "${{ parameters.displayName }}"
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    inputs:
+      azureSubscription: "${{ parameters.serviceConnection }}"
+      scriptType: pscore
+      scriptLocation: inlineScript
+      inlineScript: |
+        $bicepFilePath = "$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\${{ parameters.resourceType }}.bicep"
+        $bicepParamFilePath = "$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\${{ parameters.parametersFileName }}.bicepparam"
+
+        $resourceGroupName = "$(ResourceGroupName)"
+        $deploymentName = "$(System.StageName).$(APPNAME).$(System.JobAttempt)_${{ parameters.parametersFileName }}"
+
+        Write-Host "##[section]Subscription: ${{ parameters.serviceConnection }} `n"
+        Write-Host "##[section]Parameters compile time validation"
+        Write-Host "##[group]Compiled parameters for visibility"
+        (bicep build-params $bicepParamFilePath --stdout | ConvertFrom-Json).parametersJson
+        Write-Host "##[endgroup]`n"
+
+        Write-Host "##[section]Template Deployment"
+        New-GGAZCliBicepResourceGroupDeployment -bicepFilePath "$bicepFilePath" -bicepParamFilePath "$bicepParamFilePath" -resourceGroupName ($resourceGroupName.toupper()) -deploymentName  $deploymentName
+      failOnStandardError: false
+      visibleAzLogin: false
+    condition: and(succeeded(), ${{ parameters.condition }})
+    continueOnError: ${{ parameters.continueOnError }}

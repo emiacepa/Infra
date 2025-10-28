@@ -1,0 +1,70 @@
+parameters:
+name: serviceConnection
+    type: string
+name: retryCount
+    type: string
+    default: '1'
+name: deployOnlySecondaryServices 
+    type: boolean
+    default: false
+
+steps:
+template: PreDeploymentTemplates\00_SetUp.yml
+
+${{ if eq(parameters.deployOnlySecondaryServices, false) }}:
+  template: PreDeploymentTemplates\01_Remove_Previous_Deployments.yml
+      parameters:    
+        displayName: "🔧 Remove old deployments"
+        SubscriptionName: ${{ parameters.serviceConnection }}
+        resourceGroupName: "$(ResourceGroupName)"
+        retryCount:       ${{ parameters.retryCount }}
+        condition: true
+
+  template: PreDeploymentTemplates\02_Initialize_Resource_Groups.yml
+      parameters:
+        SubscriptionName: ${{ parameters.serviceConnection }}
+        retryCount:       ${{ parameters.retryCount }}
+        displayName: "🔧 Initialize primary Resource Group"
+        ResourceGroupName: "$(ResourceGroupName)"
+        AzureLocation: "$(AzureLocation)"
+
+  template: PreDeploymentTemplates\03_SetUp_KeyVault.yml
+      parameters:
+        SubscriptionName: ${{ parameters.serviceConnection }}
+        retryCount:       ${{ parameters.retryCount }}
+        displayName: "🔧 Configure Primary KeyVault"
+        keyVaultAccessPolicies: "$(keyVaultAccessPolicies)"
+        keyVaultAccessPoliciesAdditional: "$(keyVaultAccessPoliciesAdditional)"
+        ResourceGroupName: "$(ResourceGroupName)"
+        KeyvaultName: "$(KeyvaultName)"
+        AzureLocation: "$(AzureLocation)"
+        condition: true
+# Secondary Services
+template: PreDeploymentTemplates\01_Remove_Previous_Deployments.yml
+    parameters:
+      displayName: "🔧 Remove old secondary deployments"
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      resourceGroupName: "$(SecondaryResourceGroupName)"
+      retryCount:       ${{ parameters.retryCount }}
+      condition: eq(variables['AddAppSecondaryServices'],'true')
+
+template: PreDeploymentTemplates\02_Initialize_Resource_Groups.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      displayName: "🔧 Initialize Secondary Resource Group"
+      ResourceGroupName: "$(secondaryResourceGroupName)"
+      AzureLocation: "$(replicationAzureLocation)"
+      condition: eq(variables['AddAppSecondaryServices'],'true')
+
+template: PreDeploymentTemplates\03_SetUp_KeyVault.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      displayName: "🔧 Configure Secondary KeyVault"
+      keyVaultAccessPolicies: "$(keyVaultAccessPoliciesSecondary)"
+      keyVaultAccessPoliciesAdditional: "$(KeyVaultAccessPoliciesAdditionalSecondary)"
+      ResourceGroupName: "$(SECONDARYRESOURCEGROUPNAME)"
+      KeyvaultName: "$(AZUREKEYVAULTNAMESECONDARY)"
+      AzureLocation: "$(REPLICATIONAZURELOCATION)"
+      condition: or(eq(variables['AddAppSecondaryServices'],'true'),eq(variables['AddSecondaryStorageAccount'],'true'))

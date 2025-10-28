@@ -1,0 +1,224 @@
+parameters:
+  name: project
+      type: string
+  name: environmentName
+      type: string
+  name: Secondary
+      type: boolean
+      default: false
+
+steps:
+  task: PowerShell@2
+      displayName: "📊 Display Build Results Summary"
+      condition: always()
+      env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      inputs:
+          targetType: "inline"
+          pwsh: true
+          script: |
+              $buildIds = "$(TriggeredBuildIds)"
+              $collectionUri = "$(System.CollectionUri)"
+              $teamProject = "$(System.TeamProject)"
+
+              Write-Host "Getting build results for triggered builds..."
+              Write-Host "Build IDs: $buildIds"
+
+              if ([string]::IsNullOrEmpty($buildIds)) {
+                  Write-Host "No build IDs found"
+                  return
+              }
+
+              $headers = @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" }
+              $buildIdArray = $buildIds -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+              $buildResults = @()
+
+              foreach ($buildId in $buildIdArray) {
+                  $buildUrl = "{0}{1}/_apis/build/builds/{2}?api-version=7.1" -f $collectionUri, $teamProject, $buildId
+
+                  try {
+                      $buildResponse = Invoke-RestMethod -Uri $buildUrl -Method Get -Headers $headers
+
+                      $buildResults += [PSCustomObject]@{
+                          BuildId = $buildResponse.id
+                          Definition = $buildResponse.definition.name
+                          BuildResult = if ($buildResponse.result) { $buildResponse.result } else { "canceled" }
+                          JobsToRun = if ($buildResponse.templateParameters.jobsToRun) { $buildResponse.templateParameters.jobsToRun }
+                          WebUrl = if ($buildResponse._links.web.href) { $buildResponse._links.web.href } else { "{0}{1}/_build/results?buildId={2}" -f $collectionUri, $teamProject, $buildId }
+                      }
+                  } catch {
+                      Write-Warning "Failed to get build $buildId`: $($_.Exception.Message)"
+                      $buildResults += [PSCustomObject]@{
+                          BuildId = $buildId
+                          Definition = "Unknown"
+                          BuildResult = "Unknown"
+                          JobsToRun = "Unknown"
+                          WebUrl = "{0}{1}/_build/results?buildId={2}" -f $collectionUri, $teamProject, $buildId
+                      }
+                  }
+              }
+
+              # Display results
+              $buildResults | Format-Table -Property BuildId, Definition, JobsToRun, BuildResult -AutoSize
+
+              # Store for Teams notification
+              $buildResultsJson = $buildResults | ConvertTo-Json -Depth 10 -Compress
+              Write-Host "##vso[task.setvariable variable=BuildResultsData;]$buildResultsJson"
+
+  task: PowerShell@2
+      displayName: "🎨 Create Teams Notification"
+      condition: always()
+      inputs:
+          targetType: "inline"
+          pwsh: true
+          script: |
+              $buildResultsJson = '$(BuildResultsData)'
+
+              if ([string]::IsNullOrEmpty($buildResultsJson)) {
+                  Write-Host "No build data available"
+                  return
+              }
+
+              $buildResults = $buildResultsJson | ConvertFrom-Json
+
+              # Calculate summary
+              $totalBuilds = $buildResults.Count
+              $succeeded = ($buildResults | Where-Object { $_.BuildResult -eq "succeeded" }).Count
+              $failed = ($buildResults | Where-Object { $_.BuildResult -eq "failed" }).Count
+              $partial = ($buildResults | Where-Object { $_.BuildResult -eq "partiallySucceeded" }).Count
+              $canceled = ($buildResults | Where-Object { $_.BuildResult -eq "canceled" }).Count
+
+              # Create table rows
+              $tableRows = @()
+              foreach ($build in $buildResults) {
+                  $resultEmoji = switch ($build.BuildResult) {
+                      "succeeded" { "✅" }
+                      "partiallySucceeded" { "⚠️" }
+                      "failed" { "❌" }
+                      "canceled" { "🚫" }
+                      default { "❓" }
+                  }
+
+                  $tableRows += @{
+                      type = "TableRow"
+                      cells = @(
+                          @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = $build.Definition; size = "Small" }) }
+                          @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = $build.JobsToRun; size = "Small" }) }
+                          @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = $resultEmoji; size = "Small" }) }
+                          @{ type = "TableCell"; items = @(@{ type = "ActionSet"; actions = @(@{ type = "Action.OpenUrl"; title = "View"; url = $build.WebUrl }) }) }
+                      )
+                  }
+              }
+
+              # Determine overall status
+              $overallStatus = if ($failed -gt 0) { "❌ Failed" } elseif ($partial -gt 0) { "⚠️ Partial" } else { "✅ Succeeded" }
+
+              # Build title with optional "Secondary" prefix
+              $deploymentType = if ('${{ parameters.Secondary }}' -eq 'True') { "Secondary" } else { "" }
+              $title = "🚀 ${{ parameters.project }} $deploymentType ${{ parameters.environmentName }} Deployment"
+
+              # Create adaptive card
+              $adaptiveCard = @{
+                  type = 'message'
+                  attachments = @(@{
+                      contentType = 'application/vnd.microsoft.card.adaptive'
+                      content = @{
+                          type = 'AdaptiveCard'
+                          version = '1.4'
+                          body = @(
+                              @{ type = 'TextBlock'; text = $title; weight = 'Bolder'; size = 'Large' }
+                              @{ type = 'TextBlock'; text = "Status: $overallStatus"; size = 'Medium'; weight = 'Bolder' }
+                              @{ type = 'TextBlock'; text = "📊 $totalBuilds builds: ✅$succeeded ❌$failed ⚠️$partial 🚫$canceled"; size = 'Small' }
+                              @{
+                                  type = "Table"
+                                  columns = @(@{ width = 3 }, @{ width = 3 }, @{ width = 1 }, @{ width = 2 })
+                                  rows = @(
+                                      @{
+                                          type = "TableRow"
+                                          style = "accent"
+                                          cells = @(
+                                              @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "Service"; weight = "Bolder"; size = "Small" }) }
+                                              @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "Jobs"; weight = "Bolder"; size = "Small" }) }
+                                              @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "Result"; weight = "Bolder"; size = "Small" }) }
+                                              @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "View"; weight = "Bolder"; size = "Small" }) }
+                                          )
+                                      }
+                                  ) + $tableRows
+                              }
+                          )
+                      }
+                  })
+              }
+
+              $adaptiveCardJson = $adaptiveCard | ConvertTo-Json -Depth 15 -Compress
+
+              # Enhanced payload size calculation
+              $payloadBytes = [System.Text.Encoding]::UTF8.GetBytes($adaptiveCardJson).Length
+              $payloadSizeKB = [math]::Round($payloadBytes / 1024, 2)
+
+              Write-Host "📦 Payload: $($adaptiveCardJson.Length) chars, $payloadBytes bytes ($payloadSizeKB KB)"
+
+              if ($payloadSizeKB -gt 25) {
+                  Write-Warning "⚠️ Payload approaching 28KB Teams limit"
+              }
+
+              Write-Host "##vso[task.setvariable variable=TeamsCardContent;]$adaptiveCardJson"
+
+  task: PowerShell@2
+      displayName: "📤 Send to Teams"
+      condition: always()
+      inputs:
+          targetType: "inline"
+          pwsh: true
+          script: |
+              $ErrorActionPreference = "Stop"
+
+              $uri = "https://default4e4fba5b93744b6ebdacccfcb20786.fb.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/71f1e321e7d644cbb374ab4d391f82cb/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=EI4GmHn0EIyIC4VdUUNRHL7jeLBV0jq3q80g-koe-VI"
+              $teamsCardContent = '$(TeamsCardContent)'
+
+              if ([string]::IsNullOrEmpty($teamsCardContent)) {
+                  Write-Host "No content to send"
+                  return
+              }
+
+              Write-Host "Sending to Teams..."
+
+              try {
+                  $response = Invoke-RestMethod -Uri $uri -Method 'Post' -ContentType 'application/json' -Body $teamsCardContent
+
+                  # Convert response to string for analysis
+                  $responseText = if ($response -is [string]) { $response } else { $response | ConvertTo-Json -Depth 5 }
+
+                  Write-Host "📤 Teams Response (first 500 chars): $($responseText.Substring(0, [Math]::Min(500, $responseText.Length)))"
+
+                  # Check for error indicators in successful response
+                  if ($responseText -match "error|failed|413") {
+                      Write-Warning "❌ Teams webhook delivery failed"
+                      Write-Host "Full Response: $responseText"
+
+                      # Payload analysis
+                      $payloadBytes = [System.Text.Encoding]::UTF8.GetBytes($teamsCardContent).Length
+                      $payloadKB = [math]::Round($payloadBytes / 1024, 2)
+                      Write-Host "📦 Payload size: $payloadKB KB"
+
+                      if ($responseText -match "413") {
+                          Write-Host "💡 413 Error - Payload too large. Current: $payloadKB KB, Limit: ~28KB"
+                      }
+
+                      exit 1
+                  } else {
+                      Write-Host "✅ Successfully sent to Teams"
+                  }
+
+              } catch {
+                  Write-Warning "❌ Failed to send to Teams"
+                  Write-Host "Exception: $($_.Exception.GetType().FullName)"
+                  Write-Host "Message: $($_.Exception.Message)"
+
+                  if ($_.Exception.Response) {
+                      Write-Host "HTTP Status: $($_.Exception.Response.StatusCode) - $($_.Exception.Response.StatusDescription)"
+                  }
+
+                  # Let PowerShell naturally display the full error
+                  throw $_
+              }

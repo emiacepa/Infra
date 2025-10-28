@@ -1,0 +1,31 @@
+parameters:
+name: serviceConnection
+    type: string
+name: retryCount
+    type: string
+    default: '1'
+name: ParameterSourcePath
+    type: string
+    default: ''
+
+steps:
+template: DeploymentTemplates\00_SetUp.yml
+
+template: DeploymentTemplates\01_Set_DbAdminSecurityGroup.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      condition:         and(succeeded(), eq(variables['AddSqlServer'],'true'))
+
+template: DeploymentTemplates\02_Configure_VNet.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      condition:         and(succeeded(), eq(variables['configureVNet'],'true'))
+
+template: DeploymentTemplates\03_Transform_Parameters.yml
+    parameters:
+      serviceConnection:    ${{ parameters.serviceConnection }}
+      ParameterSourcePath:  ${{ parameters.ParameterSourcePath }}
+      retryCount:           ${{ parameters.retryCount }}
+

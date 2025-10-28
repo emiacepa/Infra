@@ -1,0 +1,347 @@
+parameters:
+name: environmentName
+    type: string
+
+name: ScaleAction
+    type: string
+    
+name: project
+    type: string
+
+steps:
+
+  # Update current environment status in variable group
+task: PowerShell@2
+    displayName: "🔄 Update current environment status in variable group"
+    condition: always()
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $variableGroupName = "${{ parameters.project }} Scale Summary"
+        $organization = "innovation-group"
+        $project = "DevOps"
+        $environmentName = "${{ parameters.environmentName }}"
+        $scaleAction = "${{ parameters.ScaleAction }}"
+        
+        Write-Host "Updating variable group '$variableGroupName' for environment: $environmentName"
+        Write-Host "Setting status to: $scaleAction"
+        
+        # Set up authentication headers using Azure DevOps access token
+        $headers = @{
+            Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN"
+            'Content-Type' = 'application/json'
+        }
+        
+        # Determine the status value based on scale action
+        $statusValue = if ($scaleAction -eq "upscale") { "Upscaled" } else { "Downscaled" }
+        
+        # Get variable group by name first to get its ID
+        $getVarGroupUrl = "https://dev.azure.com/$organization/$project/_apis/distributedtask/variablegroups?groupName=$variableGroupName&api-version=7.2-preview.2"
+        
+        try {
+            $variableGroupResponse = Invoke-RestMethod -Uri $getVarGroupUrl -Method Get -Headers $headers
+            
+            if ($variableGroupResponse.count -gt 0) {
+                $variableGroup = $variableGroupResponse.value[0]
+                $groupId = $variableGroup.id
+                
+                Write-Host "Found variable group with ID: $groupId"
+                
+                # Create variables hashtable with proper structure
+                $variables = @{}
+                foreach ($variable in $variableGroup.variables.PSObject.Properties) {
+                    $variables[$variable.Name] = @{
+                        value = $variable.Value.value
+                    }
+                }
+                
+                # Update or add the specific environment variable
+                $variables[$environmentName] = @{
+                    value = $statusValue
+                }
+                
+                # Create the request body using hashtable
+                $updateBody = @{
+                    type = "Vsts"
+                    name = $variableGroup.name
+                    description = if ($variableGroup.description) { $variableGroup.description } else { "" }
+                    variables = $variables
+                    variableGroupProjectReferences = @(
+                        @{
+                            name = $variableGroup.name
+                            description = if ($variableGroup.description) { $variableGroup.description } else { "" }
+                            projectReference = @{
+                                name = $project
+                            }
+                        }
+                    )
+                }
+                
+                # Convert to JSON
+                $updateBodyJson = $updateBody | ConvertTo-Json -Depth 10
+                
+                Write-Host "Update body: $updateBodyJson"
+                
+                # Update the entire variable group using the correct API endpoint
+                $updateVarUrl = "https://dev.azure.com/$organization/$project/_apis/distributedtask/variablegroups/$groupId" + "?api-version=7.2-preview.2"
+                
+                $updateResponse = Invoke-RestMethod -Uri $updateVarUrl -Method Put -Headers $headers -Body $updateBodyJson
+                
+                Write-Host "✅ Updated $environmentName status to: $statusValue"
+            } else {
+                Write-Warning "Variable group '$variableGroupName' not found"
+            }
+            
+        } catch {
+            Write-Error "Failed to update variable group: $($_.Exception.Message)"
+            
+            # Try to get more detailed error information
+            if ($_.Exception.Response) {
+                $responseStream = $_.Exception.Response.GetResponseStream()
+                $reader = New-Object System.IO.StreamReader($responseStream)
+                $responseBody = $reader.ReadToEnd()
+                Write-Error "Response body: $responseBody"
+                $reader.Close()
+                $responseStream.Close()
+            }
+            
+            # Also log the request details for debugging
+            Write-Error "Request URL: $updateVarUrl"
+            Write-Error "Request headers: $($headers | ConvertTo-Json)"
+        }
+
+  # Get variable group values as JSON using REST API
+task: PowerShell@2
+    displayName: "📊 Get environment statuses from variable group"
+    condition: always()
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $variableGroupName = "Product2 Scale Summary"
+        $organization = "innovation-group"
+        $project = "DevOps"
+        
+        Write-Host "Reading environment statuses from variable group '$variableGroupName'..."
+        
+        # Set up authentication headers using Azure DevOps access token
+        $headers = @{
+            Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN"
+            'Content-Type' = 'application/json'
+        }
+        
+        # Get variable group by name using REST API
+        $getVarGroupUrl = "https://dev.azure.com/$organization/$project/_apis/distributedtask/variablegroups?groupName=$variableGroupName&api-version=7.0"
+        
+        try {
+            $variableGroupResponse = Invoke-RestMethod -Uri $getVarGroupUrl -Method Get -Headers $headers
+            
+            # When querying by name, we get an array of groups - take the first one
+            if ($variableGroupResponse.count -gt 0) {
+                $variableGroup = $variableGroupResponse.value[0]
+                
+                # Extract just the variables as a simple hashtable
+                $environmentStatuses = @{}
+                foreach ($variable in $variableGroup.variables.PSObject.Properties) {
+                    $environmentStatuses[$variable.Name] = $variable.Value.value
+                }
+                
+                # Convert to JSON and publish as pipeline variable
+                $environmentStatusesJson = $environmentStatuses | ConvertTo-Json -Compress
+                
+                Write-Host "✅ Successfully retrieved environment statuses:"
+                Write-Host $environmentStatusesJson
+                
+                # Publish as pipeline variable for use in subsequent tasks
+                Write-Host "##vso[task.setvariable variable=EnvironmentStatuses;]$environmentStatusesJson"
+            } else {
+                Write-Warning "Variable group '$variableGroupName' not found"
+                Write-Host "##vso[task.setvariable variable=EnvironmentStatuses;]{}"
+            }
+            
+        } catch {
+            Write-Error "Failed to retrieve variable group: $($_.Exception.Message)"
+            # Set empty JSON as fallback
+            Write-Host "##vso[task.setvariable variable=EnvironmentStatuses;]{}"
+        }
+
+  # Create Teams notification content
+task: PowerShell@2
+    displayName: "🎨 Create Teams notification content"
+    condition: always()
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $currentEnv = "${{ parameters.environmentName }}"
+        $scaleAction = "${{ parameters.ScaleAction }}"
+        $environmentStatuses = '$(EnvironmentStatuses)' | ConvertFrom-Json
+        
+        Write-Host "Creating Teams notification for $currentEnv $scaleAction..."
+        
+        # Create table rows for Teams
+        $tableRows = @()
+        foreach ($env in $environmentStatuses.PSObject.Properties) {
+            $envName = $env.Name
+            $status = $env.Value
+            
+            $tableRows += @{
+                type = "TableRow"
+                cells = @(
+                    @{
+                        type = "TableCell"
+                        items = @(@{ type = "TextBlock"; text = $envName })
+                    }
+                    @{
+                        type = "TableCell"
+                        items = @(@{ type = "TextBlock"; text = $status; color = if ($status -eq "Upscaled") { "Good" } else { "Warning" } })
+                    }
+                )
+            }
+        }
+        
+        # Create Teams adaptive card
+        $adaptiveCard = @{
+            type = 'message'
+            attachments = @(
+                @{
+                    contentType = 'application/vnd.microsoft.card.adaptive'
+                    content = @{
+                        type = 'AdaptiveCard'
+                        version = '1.4'
+                        body = @(
+                            @{ type = 'TextBlock'; text = "📊 ${{ parameters.Project }}Environment Scaling Status Summary"; weight = 'Bolder'; size = 'Large'; color = 'Good' }
+                            @{ type = 'TextBlock'; text = "$currentEnv $scaleAction completed successfully."; size = 'Medium'; weight = 'Bolder' }
+                            @{
+                                type = 'ActionSet'
+                                actions = @(
+                                    @{
+                                        type = 'Action.OpenUrl'
+                                        title = 'View Pipeline Results'
+                                        url = "https://dev.azure.com/innovation-group/$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)&view=ms.vss-test-web.build-test-results-tab"
+                                    }
+                                )
+                            }
+                            @{ type = 'TextBlock'; text = "Current status of all environments:"; wrap = $true }
+                            @{
+                                type = "Table"
+                                columns = @(@{ width = 1 }, @{ width = 1 })
+                                rows = @(
+                                    @{
+                                        type = "TableRow"
+                                        style = "accent"
+                                        cells = @(
+                                            @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "Environment"; weight = "Bolder" }) }
+                                            @{ type = "TableCell"; items = @(@{ type = "TextBlock"; text = "Status"; weight = "Bolder" }) }
+                                        )
+                                    }
+                                ) + $tableRows
+                            }
+                        )
+                    }
+                }
+            )
+        }
+        
+        # Convert to JSON and publish as pipeline variable
+        $adaptiveCardJson = $adaptiveCard | ConvertTo-Json -Depth 15 -Compress
+        
+        Write-Host "✅ Teams notification content created successfully"
+        Write-Host "##vso[task.setvariable variable=TeamsCardContent;]$adaptiveCardJson"
+
+  # Send Teams notification with prepared content
+task: PowerShell@2
+    displayName: "📤 Send environment status table to Teams"
+    condition: always()
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $uri = "https://default4e4fba5b93744b6ebdacccfcb20786.fb.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/71f1e321e7d644cbb374ab4d391f82cb/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=EI4GmHn0EIyIC4VdUUNRHL7jeLBV0jq3q80g-koe-VI"
+        $teamsCardContent = '$(TeamsCardContent)'
+        
+        Write-Host "Sending Teams notification..."
+        
+        try {
+            Invoke-RestMethod -Uri $uri -Method 'Post' -ContentType 'application/json' -Body $teamsCardContent
+            Write-Host "✅ Environment status table sent to Teams successfully"
+        } catch {
+            Write-Warning "Failed to send environment status table to Teams: $($_.Exception.Message)"
+            Write-Host "Teams card content length: $($teamsCardContent.Length)"
+        }
+
+  # Send Teams notification if any scaling failed
+task: PowerShell@2
+    displayName: "Send Teams adaptive card"
+    condition: failed()
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $uri = "https://tigplc.webhook.office.com/webhookb2/60caff6f-8b03-489b-8c5d-36802a7ce703@4e4fba5b-9374-4b6e-bdac-ccfcb20786fb/IncomingWebhook/f8e7d368be2846e1813a19d695dec3f7/822d0294-33b9-4e59-9d7b-921482b11727/V2eV9NmvvEb7Rdi0p7pUhRb5eG4O0GaWiUxInwfcYdcj81"
+        $adaptiveCard = @{
+            type        = 'message'
+            attachments = @(
+                @{
+                    contentType = 'application/vnd.microsoft.card.adaptive'
+                    content     = @{
+                        type    = 'AdaptiveCard'
+                        version = '1.4'
+                        body    = @(
+                            @{
+                                type   = 'TextBlock'
+                                text   = "Pipeline Failure: $(Build.BuildNumber) in Project:  $(System.TeamProject)"
+                                weight = 'Bolder'
+                                size   = 'Large'
+                            }
+                        )
+                        actions = @(
+                            @{
+                                type  = 'Action.OpenUrl'
+                                title = 'View failed pipeline'
+                                url   = "https://dev.azure.com/innovation-group/$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)&view=results"
+                            }
+                        )
+                    }
+                }
+            )
+        }
+
+        # Convert the Adaptive Card to JSON
+        $adaptiveCardJson = $adaptiveCard | ConvertTo-Json -Depth 10 -Compress
+
+        # Send the Adaptive Card to the Teams channel
+        Invoke-RestMethod -Uri $uri -Method 'Post' -ContentType 'application/json' -Body $adaptiveCardJson
+
+  # Trigger cleanup pipeline
+task: TriggerBuild@4
+    displayName: "🧹 Trigger CleanUp pipeline"
+    condition: always()
+    inputs:
+      definitionIsInCurrentTeamProject: false
+      tfsServer: "https://dev.azure.com/innovation-group"
+      teamProject: "DevOps"
+      buildDefinition: "Cleanup"
+      queueBuildForUserThatTriggeredBuild: false
+      ignoreSslCertificateErrors: false
+      useSameSourceVersion: false
+      useCustomSourceVersion: false
+      useSameBranch: false
+      branchToUse: develop
+      waitForQueuedBuildsToFinish: false
+      storeInEnvironmentVariable: false
+      templateParameters: "AgentName: $(Agent.Name), BuildDirectory: $(Agent.BuildDirectory)"
+      authenticationMethod: "OAuth Token"
+      password: "$(System.AccessToken)"
+      enableBuildInQueueCondition: false
+      dependentOnSuccessfulBuildCondition: false
+      dependentOnFailedBuildCondition: false
+      checkbuildsoncurrentbranch: false
+      failTaskIfConditionsAreNotFulfilled: false
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

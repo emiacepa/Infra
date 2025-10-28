@@ -1,0 +1,51 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+- task: AzurePowerShell@5
+  displayName: '${{ parameters.displayName }}: Add DB'
+  inputs:
+    azureSubscription: '${{ parameters.serviceConnection }}'
+    ScriptType: InlineScript
+    Inline: |
+        $databaseNames = "$(databaseNames)".Trim() -split ',' | ForEach-Object { $_.Trim() }
+
+        foreach ($databaseName in $databaseNames) {
+          if (Add-GgSqlDatabaseToFailoverGroup -FailoverGroupName $(failoverGroupName) -MainResourceGroupName $(dbResourceGroupName) -MainSqlServer $(sqlServerName) -ReplicationResourceGroupName $(replicationResourceGroupName) -ReplicationSqlServer $(sqlServerReplicationName) -DatabaseName $databaseName) {
+            Write-Host "Database successfully added to $(databaseName) failover group $(failoverGroupName)"
+          }
+          else {
+              Write-Host "Database $(databaseName) not added to failover group. May be that database has already been added or the failover group does not exist"    
+          }
+        }
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsCustomRegion.yml
+  parameters:
+    displayName:        '${{ parameters.displayName }}: Update DB'
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    resourceGroupName:  $(replicationResourceGroupName)
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}

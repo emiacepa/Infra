@@ -1,0 +1,52 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        🔍 ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+
+- task: AzurePowerShell@5
+  displayName: '🔍🔑 Search Services: Store Search Service Admin Keys in KeyVault'
+  inputs:
+    azureSubscription: '${{ parameters.serviceConnection }}'
+    ScriptType: InlineScript
+    Inline: |
+      $searchKeys = Get-AzSearchAdminKeyPair -ResourceGroupName "$(ResourceGroupName)" -ServiceName "$(searchServicesName)"
+      $primaryKey = $searchKeys.Primary
+
+      Write-Host "Retrieved Search Service primary admin key"
+      Write-Host "##vso[task.setvariable variable=SearchServiceKey;]$primaryKey"
+
+      $armOutputsArray = @(
+          [PSCustomObject]@{Name="SearchServiceKey"; Value="$primaryKey"}
+      )
+
+      Set-GGKeyVaultSecretFromObject -armOutputs $armOutputsArray -keyVaultName "$(APPLICATIONAZUREKEYVAULTNAME)" -ResouceGroup "$(RESOURCEGROUPNAME)"
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})

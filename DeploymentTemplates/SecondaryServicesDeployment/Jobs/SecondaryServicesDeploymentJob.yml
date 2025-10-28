@@ -1,0 +1,233 @@
+parameters:
+name: service
+    type: string
+
+name: releaseName
+    type: string
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: project
+    type: string
+
+name: AddLogAnalyticsWorkspace
+    type: boolean
+
+jobs:
+deployment: ${{ parameters.environmentName }}_${{ replace(parameters.service,' ','') }}
+    environment: ${{ parameters.environmentName }}
+    displayName: "Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"    
+    condition:  not(canceled())
+    variables:
+    group: Endpoint Variables ${{ parameters.project }} - YAML
+    group: Region Variables ${{ parameters.project }} EU - YAML
+    group: Environment Variables ${{ parameters.project }} ${{ parameters.environmentName }} - YAML
+    group: Standard Variables ${{ parameters.project }} - YAML
+    group: Service Variables ${{ parameters.service }} - YAML
+    template: "/Services/${{ parameters.project }}/${{ parameters.service }}/Variables.yml"
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          download: none
+
+          checkout: Self
+              fetchDepth: 1
+              fetchTags: false
+
+          template: /DeploymentTemplates/SecondaryServicesDeployment/Steps/TransformParameters.yml
+
+          ${{ if  eq(parameters.AddLogAnalyticsWorkspace, true)  }}:
+            template: /ResourceTemplates/OpInsightWorkspace/OpInsightWorkspaceSteps.yml
+                parameters:
+                  displayName:        'Log Analytics Workspace: $(LogAnalyticsWorkspace)'
+                  serviceConnection:  ${{ parameters.serviceConnection }}
+                  resourceType:       'OpInsightWorkspace'
+                  parametersFileName: 'OpInsightWorkspace'
+                  condition:          eq(variables['AddLogAnalyticsWorkspace'],'true')
+                  deployOnlySecondaryServices: true
+
+            template: /ResourceTemplates/AppInsights/AppInsightsSteps.yml
+                parameters:
+                  displayName:        'AppInsights: $(AppInsightsName)'
+                  serviceConnection:  ${{ parameters.serviceConnection }}
+                  resourceType:       'AppInsights'
+                  parametersFileName: 'AppInsights'
+                  condition:          eq(variables['AddLogAnalyticsWorkspace'],'true')
+                  deployOnlySecondaryServices: true
+            
+          template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+              parameters:
+                displayName:        'App Service Plan (Web)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'AppServicePlan'
+                parametersFileName: 'Web'
+                retryCount:         2
+                condition:          eq(variables['AddAppServicePlan'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+              parameters:
+                displayName:        'App Service Plan (Aux)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'AppServicePlan'
+                parametersFileName: 'Auxiliary'
+                retryCount:         2
+                condition:          or(eq(variables['AddFileUploadService'],'true'), eq(variables['AddAppServiceWebJob'],'true'))
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+              parameters:
+                displayName:        'App Service Plan (Consumption)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'AppServicePlan'
+                parametersFileName: 'Consumption'
+                retryCount:         2
+                condition:          or(eq(variables['AddThumbnailService'],'true'), eq(variables['AddCommsService'],'true'))
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+              parameters:
+                displayName:        'App Service Plan (Proxy)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'AppServicePlan'
+                parametersFileName: 'Proxy'
+                retryCount:         2
+                condition:          or(eq(variables['AddProxyService'],'true'), eq(variables['AddBffService'],'true'))
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/TransformAppSettings.yml
+              parameters:
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                condition: not(canceled())
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "UI App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "UI"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceUI'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "BMP-UI App Service "
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "BMP-UI"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceUI'],'true'), eq(variables['BmpAppServices'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "API App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "API"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceAPI'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "API Bus App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "API_Bus"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceAPI_Bus'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "API Drools App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "API_Drools"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceAPI_Drools'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "Job App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "Job"
+                retryCount:           2 
+                condition:            eq(variables['AddAppServiceWebJob'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+              parameters:
+                displayName:          "Proxy App Service"
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         "AppSites"
+                parametersFileName:   "Proxy"
+                retryCount:           2 
+                condition:            eq(variables['AddProxyService'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/FunctionSteps.yml
+              parameters:
+                displayName:          'Function App'
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         'AppSites'
+                parametersFileName:   'Functions'
+                retryCount:           2 
+                condition:            eq(variables['AddAppFunctionService'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/FunctionSteps.yml
+              parameters:
+                displayName:          'Comms Function App'
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         'AppSites'
+                parametersFileName:   'ConsumptionFunctions'
+                retryCount:           2 
+                condition:            eq(variables['AddCommsService'],'true')
+                AutoScaleConditions:  false
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/FunctionSteps.yml
+              parameters:
+                displayName:          'Bff Function App'
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         'AppSites'
+                parametersFileName:   'Bff'
+                retryCount:           2 
+                condition:            eq(variables['AddBffService'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppSites/FunctionSteps.yml
+              parameters:
+                displayName:          'Thumbnail Function App'
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                resourceType:         'AppSites'
+                parametersFileName:   'Thumbnail'
+                retryCount:           2 
+                condition:            eq(variables['AddThumbnailService'],'true')
+                AutoScaleConditions:  false
+                deployOnlySecondaryServices: true
+              
+          ${{ if eq(parameters.project, 'UKP') }}:
+            template: /DeploymentTemplates/SecondaryServicesDeployment/Steps/TriggerCodeDeployment.yml
+                parameters:
+                  releaseName:          ${{ parameters.releaseName }}
+                  project:              'UKProperty'
+
+          ${{ if eq(parameters.project, 'Product1') }}:
+            template: /DeploymentTemplates/SecondaryServicesDeployment/Steps/TriggerCodeDeployment.yml
+                parameters:
+                  releaseName:          ${{ parameters.releaseName }}
+                  project:              'GG'

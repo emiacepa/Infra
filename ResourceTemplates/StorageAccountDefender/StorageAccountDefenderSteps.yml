@@ -1,0 +1,60 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ☁️ ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    condition:          ${{ parameters.condition }}
+    retryCount:         ${{ parameters.retryCount }}
+
+# - task: AzurePowerShell@5
+#   displayName: '👤 Storage Account Defender: Event Grid Roles'
+#   inputs:
+#     azureSubscription: '${{ parameters.serviceConnection }}'
+#     ScriptType: InlineScript
+#     Inline: |
+#       # Get StorageDataScanner apps and Event Grid topics
+#       $apps = Get-AzADServicePrincipal | Where-Object { $_.DisplayName -like "*StorageDataScanner*" }
+#       $eventGridTopics = Get-AzEventGridTopic | Where-Object { $_.Name -like "*virusscanlistener*" }
+
+#       Write-Host "Found $($apps.Count) scanner apps and $($eventGridTopics.Count) Event Grid topics"
+
+#       foreach ($app in $apps) {
+#           foreach ($topic in $eventGridTopics) {
+#               try {
+#                   New-AzRoleAssignment -ObjectId $app.Id `
+#                                       -RoleDefinitionName "EventGrid Data Sender" `
+#                                       -Scope $topic.Id
+#                   Write-Host "Added EventGrid Data Sender role for $($app.DisplayName) to topic $($topic.Name)" -ForegroundColor Green
+#               }
+#               catch {
+#                   Write-Host "Error for $($app.DisplayName) on topic $($topic.Name): $($_.Exception.Message)" -ForegroundColor Red
+#               }
+#           }
+#       }
+#     FailOnStandardError: true
+#     azurePowerShellVersion: LatestVersion
+#     pwsh: true
+#   condition: and(succeeded(), ${{ parameters.condition }})

@@ -1,0 +1,153 @@
+appendCommitMessageToRunName: false
+
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+parameters:
+- name: Project
+  type: string
+  default: Product1
+  values:
+  Product1
+
+- name: Environment
+  type: string
+  values:
+STG
+PRD
+  default: STG
+
+- name: envs
+  type: object
+  default:
+  name: STG
+      connection:       NEW-IG-STG01
+  name: PRD
+      connection:       IG-PRD01
+
+- name: AddLogAnalyticsWorkspace
+  type: boolean
+  default: false
+
+- name: Services
+  type: object
+  default:
+  name: Global Config
+      normalizedServiceName: Config
+      releaseName: Global Config
+  name: Global Config
+      normalizedServiceName: Config_Front
+      releaseName: IG.FrontEnd - Config
+      depends: Config
+  name: Guest
+      normalizedServiceName: Guest
+      releaseName: Guest
+  name: Guest
+      normalizedServiceName: Guest_Front
+      releaseName: IG.FrontEnd - Guest
+      depends: Guest
+  name: Motor
+      normalizedServiceName: Motor
+      releaseName: Opportunity
+  name: Motor
+      normalizedServiceName: Motor_Front
+      releaseName: IG.FrontEnd - Motor
+      depends: Motor
+  name: Motor
+      normalizedServiceName: Motor_Proxy
+      releaseName: Motor Proxy
+      depends: Motor
+  name: Insight
+      normalizedServiceName: Insight
+      releaseName: Insight
+  name: Insight
+      normalizedServiceName: Insight_Front
+      releaseName: IG.FrontEnd - Insight
+      depends: Insight
+  name: Document
+      normalizedServiceName: Document
+      releaseName: Document
+  name: Estimate
+      normalizedServiceName: Estimate
+      releaseName: Estimate
+  name: FNOL
+      normalizedServiceName: FNOL
+      releaseName: FNOL
+  name: Party
+      normalizedServiceName: Party
+      releaseName: Party
+  name: Order
+      normalizedServiceName: Order
+      releaseName: Order
+  name: Policy
+      normalizedServiceName: Policy
+      releaseName: Policy
+  name: Operational Outbound
+      normalizedServiceName: OperationalOutbound
+      releaseName: OperationalOutbound
+  name: Integration
+      normalizedServiceName: Integration
+      releaseName: Integration
+  name: Outbound Integration
+      normalizedServiceName: OutboundIntegration
+      releaseName: OutboundIntegration
+  name: Rules Engine - Financial
+      normalizedServiceName: Rules_Engine_Financial
+      releaseName: NRules - Financial
+  name: Rules Engine - Outbound
+      normalizedServiceName: Rules_Engine_Outbound
+      releaseName: NRules - Outbound
+  name: Rules Engine - OutboundParty
+      normalizedServiceName: Rules_Engine_OutboundParty
+      releaseName: NRules - OutboundParty
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+variables:
+- name: AddLogAnalyticsWorkspace
+  value: ${{parameters.AddLogAnalyticsWorkspace}}
+
+stages:
+- ${{ each env in parameters.envs}}:
+${{ if  eq( parameters.Environment , env.name ) }}:
+  stage: DeployInsightsGeneric
+      dependsOn: []
+      pool:
+        name: '${{ parameters.buildAgentPool }}'
+        demands: bicep
+      jobs:
+      template: /DeploymentTemplates/SecondaryServicesDeployment/Jobs/OnlyInsightsDeploymentJob.yml
+          parameters:
+            environmentName:        ${{ env.name }}
+            serviceConnection:      ${{ env.connection }}
+
+  ${{ each service in parameters.Services }}:
+    stage: ${{ service.normalizedServiceName }}
+        displayName: "${{service.normalizedServiceName}} Deploy Secondary Services"
+        pool:
+          name: '${{ parameters.buildAgentPool }}'
+          demands: bicep
+        ${{ if  or(contains( service.normalizedServiceName , 'front' ), contains( service.normalizedServiceName , 'proxy' ))  }}:
+          dependsOn:
+        DeployInsightsGeneric
+        ${{ service.depends }}
+        ${{ else }}:
+          dependsOn: 
+        DeployInsightsGeneric
+        jobs:
+      template: /DeploymentTemplates/SecondaryServicesDeployment/Jobs/SecondaryServicesDeploymentJob.yml
+          parameters:
+            normalizedServiceName:  ${{ service.normalizedServiceName }}
+            service:                ${{ service.name }}
+            releaseName:            ${{ service.releaseName }}
+            environmentName:        ${{ env.name }}
+            serviceConnection:      ${{ env.connection }}
+            project:                ${{ parameters.project }}

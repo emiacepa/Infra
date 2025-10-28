@@ -1,0 +1,68 @@
+parameters:
+name: stages
+    type: object
+    default: []
+  
+name: project
+    type: string
+
+name: stageFlags
+    type: object
+
+name: buildAgentPool
+    type: string
+
+name: Services
+    type: object
+    
+name: ResourceRetentionList
+    type: string
+
+name: ResourceRetentionListSecondary
+    type: string
+    
+name: DeprovisionPrimaryRegion
+    type: boolean
+
+name: DeprovisionSecondaryRegion
+    type: boolean
+    
+name: BackupSQLDatabases
+    type: string
+
+name: BackupSQLDatabasesSecondary
+    type: string
+
+stages:
+- ${{ each stage in parameters.stages }}:
+stage: ${{ stage.name }}
+    displayName: '${{ stage.name }}'
+    dependsOn: []
+    ${{ each flag in parameters.stageFlags }}:
+      ${{ if  and(eq(flag.value, true), eq(flag.key, stage.name )) }}:
+        condition: not(canceled())
+      ${{ elseif  and(eq(flag.value, false), eq(flag.key, stage.name )) }}:
+        condition: false
+    pool:
+      name: '${{ parameters.buildAgentPool }}'
+      demands: bicep
+    variables:
+  template: /ProceduresTemplates/DeprovisionResources/EnvironmentVariables/${{ parameters.project }}/${{ stage.name }}.yaml
+  group: 'Endpoint Variables ${{ parameters.project }} - YAML'
+  group: 'Region Variables ${{ parameters.project }} EU - YAML'
+  group: 'Environment Variables ${{ parameters.project }} ${{ stage.name }} - YAML'
+  group: 'Standard Variables ${{ parameters.project }} - YAML'      
+  group: 'Replication Service Bus - YAML'
+
+    jobs:
+    template: /ProceduresTemplates/DeprovisionResources/Jobs/DeprovisionResourcesJob.yml
+        parameters:
+          Services: ${{ parameters.Services }}
+          environmentName: ${{ stage.name }}
+          serviceConnection: ${{ stage.serviceConnection }}
+          ResourceRetentionList: ${{ parameters.ResourceRetentionList }}
+          ResourceRetentionListSecondary: ${{ parameters.ResourceRetentionListSecondary }}
+          BackupSQLDatabases: ${{ parameters.BackupSQLDatabases }}
+          BackupSQLDatabasesSecondary: ${{ parameters.BackupSQLDatabasesSecondary }}
+          DeprovisionPrimaryRegion: ${{ parameters.DeprovisionPrimaryRegion }}
+          DeprovisionSecondaryRegion: ${{ parameters.DeprovisionSecondaryRegion }}

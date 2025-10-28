@@ -1,0 +1,64 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsCustomRegion.yml
+  parameters:
+    displayName:        🗄️ ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    resourceGroupName:  $(replicationResourceGroupName)
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+    
+- task: AzurePowerShell@5
+  displayName: '🗄️🔧 SQL Server Replication: Add alert rule custom property'
+  inputs:
+    azureSubscription: '${{ parameters.serviceConnection }}'
+    ScriptType: InlineScript
+    Inline: |
+      $customProperties = @{
+          "SQL Server" = "$(sqlServerReplicationName)"
+          # Add more properties as needed
+      }
+
+      Update-AzScheduledQueryRule -Name '$(sqlServerReplicationName) - Database Inaccessible' -ResourceGroupName "$(SecondaryResourceGroupName)" -ActionCustomProperty $customProperties
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})
+
+- task: AzurePowerShell@5
+  displayName: '🗄️👤 SQL Server Replication: Set Entra authentication'
+  inputs:
+    azureSubscription: '${{ parameters.serviceConnection }}'
+    ScriptType: InlineScript
+    Inline: |
+      # Configure Azure AD Authentication mode
+      Set-AzSqlServerActiveDirectoryAdministrator -ResourceGroupName "$(SecondaryResourceGroupName)" -ServerName "$(sqlServerReplicationName)" -DisplayName "$(dbADAdminGroupName)" 
+      # -ObjectId "$(dbADAdminGroupSID)"
+
+      # Enable/Disable Azure AD-only authentication
+      Disable-AzSqlServerActiveDirectoryOnlyAuthentication  -ResourceGroupName "$(SecondaryResourceGroupName)" -ServerName "$(sqlServerReplicationName)"
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})

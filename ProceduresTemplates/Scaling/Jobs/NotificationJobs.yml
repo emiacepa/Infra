@@ -1,0 +1,31 @@
+parameters:
+name: project
+    type: string
+
+name: Services
+    type: object
+
+name: environmentName
+    type: string
+
+name: ScaleAction
+    type: string
+
+jobs:
+job: CollectResults
+    displayName: "Collect Test Results and Send Notifications"
+    dependsOn:
+    ${{ each Service in parameters.Services}}:
+        ${{ replace(replace(Service.name,' ',''),'-','_') }}_${{ parameters.ScaleAction }}
+    condition: not(canceled())
+    steps:
+    template: /ProceduresTemplates/Scaling/Steps/TestingStepsList.yml
+        parameters:
+          environmentName: ${{ parameters.environmentName }}
+          Services: ${{ parameters.Services }}
+
+    template: /ProceduresTemplates/Scaling/Steps/NotificationStepsList.yml
+        parameters:
+          environmentName: ${{ parameters.environmentName }}
+          ScaleAction: ${{ parameters.ScaleAction }}
+          project: ${{ parameters.project }}

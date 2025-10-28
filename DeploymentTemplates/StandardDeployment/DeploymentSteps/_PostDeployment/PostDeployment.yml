@@ -1,0 +1,70 @@
+parameters:
+name: serviceConnection
+    type: string
+name: retryCount
+    type: string
+    default: '1'
+name: deployOnlySecondaryServices 
+    type: boolean
+    default: false
+
+steps:
+
+checkout: Self
+    fetchDepth: 1
+    fetchTags: false
+
+template: PostDeploymentTemplates\00_SetUp.yml
+
+template: PostDeploymentTemplates\01_KeyVault.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      condition: succeeded()
+
+template: PostDeploymentTemplates\02_Configure_DB_Login.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      condition: succeeded()
+      
+template: PostDeploymentTemplates\03_Configure_TDE.yml
+    parameters:
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      retryCount:       ${{ parameters.retryCount }}
+      condition: and(succeeded(), eq(variables['EnableTDE'],'true'))
+
+template: PostDeploymentTemplates\04_Remove_Previous_Deployments.yml
+    parameters:    
+      displayName: "🔧 Remove old deployments"
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      resourceGroupName: "$(ResourceGroupName)"
+      retryCount:       ${{ parameters.retryCount }}
+      condition: succeededOrFailed()
+
+template: PostDeploymentTemplates\04_Remove_Previous_Deployments.yml
+    parameters:
+      displayName: "🔧 Remove old secondary deployments"
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      resourceGroupName: "$(SecondaryResourceGroupName)"
+      retryCount:       ${{ parameters.retryCount }}
+      condition: and(succeededOrFailed(), eq(variables['envAddAppSecondaryServices'],'true'))
+
+template: PostDeploymentTemplates\05_Protect_Resources.yml
+    parameters:    
+      displayName: "🔒 Protect RG"
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      resourceGroupName: "$(ResourceGroupName)"
+      retryCount:       ${{ parameters.retryCount }}
+      condition: and(succeededOrFailed(), eq(variables['envAddResourceGroupProtection'],'true'))
+
+template: PostDeploymentTemplates\05_Protect_Resources.yml
+    parameters:
+      displayName: "🔒 Protect Secondary RG"
+      SubscriptionName: ${{ parameters.serviceConnection }}
+      resourceGroupName: "$(SecondaryResourceGroupName)"
+      retryCount:       ${{ parameters.retryCount }}
+      condition: and(succeededOrFailed(), eq(variables['envAddResourceGroupProtection'],'true'), eq(variables['envAddAppSecondaryServices'],'true'))
+
+
+

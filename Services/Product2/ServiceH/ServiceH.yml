@@ -1,0 +1,113 @@
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+  - pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+parameters:
+
+- name: Project
+  type: string
+  default: Product2
+  values:
+  - Product2
+
+- name: CustomDeployment
+  displayName: Custom Deployment (only AppSettings, only AppSites...)
+  type: string
+  default: Default
+  values:
+  - Default
+  - Fully custom. Check deploymentVariables param (bottom of the page)
+  - Deploy just AppSettings
+  - Deploy just AppSites
+  - Deploy just Secondary Services
+
+- name: jobsToRun
+  displayName: Jobs (Pre-Deployment, Deployment, Post-Deployment...)
+  type: string
+  default: All
+  values:
+  - 'All'
+  - 'Pre-Deployment'
+  - 'Deployment'
+  - 'Post-Deployment'
+  - 'Exclude Pre-Deployment'
+  - 'Exclude Post-Deployment'
+
+- name: Service
+  type: string
+  default: 'ServiceH'
+  values:
+  ServiceH
+
+
+- name: DEV
+  type: boolean
+  default: false
+- name: TST
+  type: boolean
+  default: false
+- name: UAT
+  type: boolean
+  default: false
+- name: STG
+  type: boolean
+  default: false
+- name: PRD
+  type: boolean
+  default: false
+
+  
+# Environment Selection
+- name: Stages
+  type: object
+  default:
+  - name: DEV
+    serviceConnection: NEW-IG-DEV01
+  - name: TST
+    serviceConnection: NEW-IG-TST01
+  - name: UAT
+    serviceConnection: NEW-IG-TST01
+  - name: STG
+    serviceConnection: NEW-IG-STG01
+  - name: PRD
+    serviceConnection: IG-PRD01
+
+#__MaintenanceVarsReplacement__
+- name: deploymentVariables
+  displayName: Deployment variables. Modify only when Fully custom deployment has been selected.
+  type: object
+  default:
+    AddAppFunctionService: false
+    AddAppInsights: false
+    AddAppSecondaryServices: false
+    AddAppServicePlan: false
+    AddLogAnalyticsWorkspace: false
+    AddSecondaryStorageAccount: false
+    AddStorageAccount: false
+#__MaintenanceVarsReplacement__
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+  
+stages:
+- template: /DeploymentTemplates/StandardDeployment/DeploymentStages/EnvironmentStages.yml
+  parameters:
+    stages: ${{ parameters.Stages }}
+    stageFlags:
+      DEV: ${{ parameters.DEV }}
+      TST: ${{ parameters.TST }}
+      UAT: ${{ parameters.UAT }}
+      STG: ${{ parameters.STG }}
+      PRD: ${{ parameters.PRD }}    
+    jobsToRun:      ${{ parameters.jobsToRun }}
+    buildAgentPool: ${{ parameters.buildAgentPool }}
+    project: ${{ parameters.Project }}
+    service: ${{ parameters.Service }}
+    CustomDeployment: ${{ parameters.CustomDeployment }}
+    deploymentVariables: ${{ parameters.deploymentVariables }}

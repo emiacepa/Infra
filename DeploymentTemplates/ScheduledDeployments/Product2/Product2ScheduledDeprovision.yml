@@ -1,0 +1,94 @@
+name: Scheduled_Deprovision_Deployment_$(Build.CronSchedule.DisplayName)
+appendCommitMessageToRunName: false
+
+trigger: none
+
+schedules:
+  # STG Environment
+cron: "00 05 * * Fri"
+    displayName: STG
+    branches:
+      include:
+      develop
+    always: true
+
+  # # Example TRN Deployment for March 21st at 2:30 PM (This is to schedule deployments and needs to be deleted afterwards or it will be executed next year)
+  # - cron: "30 14 21 3 *"
+  #   displayName: TRN
+  #   branches:
+  #     include:
+  #     main
+
+parameters:
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+- name: envs
+  type: object
+  default:
+  name: STG
+
+stages:
+- ${{ each env in parameters.envs}}:
+  stage: Trigger_${{ env.name }}
+      displayName: "Trigger Deprovision ${{ env.name }}"
+      condition: and(eq(variables['Build.CronSchedule.DisplayName'], '${{ env.name }}'), eq(variables['Build.Reason'], 'Schedule'))
+      jobs:
+      deployment: ${{ env.name }}
+          environment: ${{ env.name }}
+          timeoutInMinutes: 120
+          displayName: "Trigger Deprovision Deployment ${{ env.name }}"
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                download: none
+                  # Week check for STG environment only
+                ${{ if eq(env.name, 'STG') }}:
+                  powershell: |
+                        # Calculate week number within the year
+                        $weekNumber = [System.Globalization.CultureInfo]::InvariantCulture.Calendar.GetWeekOfYear(
+                          (Get-Date), 
+                          [System.Globalization.CalendarWeekRule]::FirstDay, 
+                          [DayOfWeek]::Sunday)
+                        
+                        # If week number is even, run the deployment
+                        $shouldRun = $weekNumber % 2 -eq 1
+                        
+                        # Output results for troubleshooting
+                        Write-Host "Week number: $weekNumber"
+                        Write-Host "Should run: $shouldRun"
+                        
+                        # Set variable for subsequent steps
+                        Write-Host "##vso[task.setvariable variable=ShouldRunSTG]$shouldRun"
+                      displayName: 'Check if this is a deployment week'
+
+                  # Trigger build only if it's not STG or if it's STG and should run
+                task: TriggerBuild@4
+                    displayName: "Trigger Deprovision Deployment ${{ env.name }}"
+                    ${{ if eq(env.name, 'STG') }}:
+                      condition: and(succeeded(), eq(variables['ShouldRunSTG'], 'True'))
+                    ${{ else }}:
+                      condition: succeeded()
+                    inputs:
+                      definitionIsInCurrentTeamProject: true
+                      buildDefinition: "Infrastructure Deprovision Product2"
+                      queueBuildForUserThatTriggeredBuild: true
+                      ignoreSslCertificateErrors: false
+                      useSameSourceVersion: false
+                      useCustomSourceVersion: false
+                      useSameBranch: true
+                      waitForQueuedBuildsToFinish: false
+                      storeInEnvironmentVariable: true
+                      authenticationMethod: "OAuth Token"
+                      password: "$(System.AccessToken)"
+                      enableBuildInQueueCondition: false
+                      dependentOnSuccessfulBuildCondition: false
+                      dependentOnFailedBuildCondition: false
+                      checkbuildsoncurrentbranch: false
+                      failTaskIfConditionsAreNotFulfilled: false
+                      templateParameters: "${{ env.name }}: true"
+                    env:
+                      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

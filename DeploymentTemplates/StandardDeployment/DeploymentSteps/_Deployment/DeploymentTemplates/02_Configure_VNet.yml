@@ -1,0 +1,35 @@
+parameters:
+  SubscriptionName: ""
+  retryCount: 1
+  condition: ""
+
+steps:
+  task: AzurePowerShell@5
+      displayName: "🔧 Configure VNet"
+      retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+      condition: ${{ parameters.condition }}
+      inputs:
+          azureSubscription: "${{ parameters.SubscriptionName }}"
+          ScriptType: InlineScript
+          Inline: |
+            $webapp = Get-AzResource -ResourceType Microsoft.Web/sites -ResourceGroupName $env:ResourceGroupName -ResourceName $env:ApiName -ErrorAction SilentlyContinue
+
+            if ($null -ne $webApp.Properties.virtualNetworkSubnetId) {
+
+                Write-Host 'API has Vnet configured.'
+
+                $subnet = Get-AzResource -ResourceId $webApp.Properties.virtualNetworkSubnetId
+
+                Write-Output ('##vso[task.setvariable variable=ApiVnetResourceGroup;]' + $subnet.ResourceGroupName)
+                Write-Output ('##vso[task.setvariable variable=ApiVnetName;]' + ($subnet.ParentResource -split '/').Item(1))
+                Write-Output ('##vso[task.setvariable variable=ApiSubnetName;]' + $subnet.Name)
+
+                Write-Host 'ApiVnetResourceGroup set to: ' $subnet.ResourceGroupName
+                Write-Host 'ApiVnetName set to: ' ($subnet.ParentResource -split '/').Item(1)
+                Write-Host 'ApiSubnetName set to: ' $subnet.Name
+            }
+            else {
+              Write-Host 'API does not have Vnet configured.'
+            }
+          azurePowerShellVersion: LatestVersion
+          pwsh: true

@@ -1,0 +1,96 @@
+steps:
+    # - download: GenericARM
+    #   artifact: PsLib
+    #   displayName: 🔧 Download "PsLib" artifacts
+
+- pwsh: |
+    $systemName = $env:systemName
+    if ($systemName.Length -gt 8) {
+        $actionGroupShortName = $systemName.Substring(0, 8)
+        Write-Output ('##vso[task.setvariable variable=SHORTACTIONGROUPNAME;]{0}{1}' -f $actionGroupShortName, 'Supp')
+    }
+  errorActionPreference: continue
+  displayName: "🔧 PreSet variables"
+
+#UPDATE SERVICE PLAN SKU
+- download: GenericARM
+  artifact: AppServicePlansSkus
+  displayName: ⬇️ Download "AppServicePlansSkus" artifacts
+
+- pwsh: |
+    Write-Host "Starting task: Update AppServicePlans SKU variables"
+
+    # Path to your JSON file
+    $jsonPath = "$(Pipeline.Workspace)/GenericARM/AppServicePlansSkus/$(SYSTEMIDENTIFIERALT)/SkuCodesPerEnvironment.json"
+    Write-Host "Looking for JSON file at: $jsonPath"
+
+    # Get environment and service
+    $currentEnv = $env:ENVIRONMENT
+    $service    = $env:SERVICE
+
+    if (-not (Test-Path $jsonPath)) {
+        Write-Host "⚠️ JSON file not found. Skipping variable setup."
+        return
+    }
+
+    if (-not $currentEnv -or -not $service) {
+        Write-Host "⚠️ Missing ENVIRONMENT or SERVICE. Skipping variable setup."
+        return
+    }
+
+    # Load JSON
+    $jsonContent = Get-Content $jsonPath -Raw | ConvertFrom-Json
+    $envConfig = $jsonContent.$service.$currentEnv
+    
+    if (-not $envConfig) {
+        Write-Host "⚠️ No config found for service '$service' and environment '$currentEnv'. Skipping."
+        return
+    }
+
+    Write-Host "`n✅ Found config for service '$service' and environment '$currentEnv'. Setting variables..."
+
+    foreach ($key in $envConfig.PSObject.Properties.Name) {
+        $value = $envConfig.$key
+
+        # Check if value contains the new downscaled format with colon separator
+        if ($value -match '^(.+):(.+)$') {
+            Write-Host "`n   🔍 Detected downscaled format in '$key'"
+            Write-Host "      Original value: $value"
+            
+            # Extract the part after the colon (the actual SKU code to use)
+            $value = $matches[2]
+            Write-Host "      Using second part (after ':') --> $value"
+        }
+
+        # Resolve all embedded environment variables in the format $(VAR_NAME)
+        while ($value -match '\$\(([^)]+)\)') {
+            $envVarName = $matches[1]
+            $resolved = [System.Environment]::GetEnvironmentVariable($envVarName)
+            if (-not $resolved) {
+                Write-Host "⚠️ Environment variable '$envVarName' is not defined. Using 'UNDEFINED'."
+                $resolved = "UNDEFINED"
+            } else {
+                Write-Host "      Resolved '$envVarName' to '$resolved'"
+            }
+            $value = $value -replace "\$\($envVarName\)", $resolved
+        }
+
+        Write-Host "##vso[task.setvariable variable=$key]$value"
+        Write-Host "      🔧 Variable $key set to --> $value"
+    }
+
+    Write-Host "✅ AppServicePlans SKU variables setup complete."    
+  displayName: '🌾🛠️ SetUp: Update AppServicePlans SKU variables'
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    
+- pwsh: |
+    # Get all pipeline variables
+    $variables = Get-ChildItem Env:
+
+    # Display the variables
+    foreach ($variable in $variables) {
+        Write-Host "$($variable.Name) = $($variable.Value)"
+    }
+  errorActionPreference: continue
+  displayName: "🖥️ Info Display"

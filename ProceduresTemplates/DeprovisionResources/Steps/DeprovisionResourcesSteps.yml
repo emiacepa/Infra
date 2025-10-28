@@ -1,0 +1,65 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: resourceGroupName
+    type: string
+  
+name: condition
+    type: string
+
+name: ResourceRetentionList
+    type: string
+
+name: BackupSQLDatabases
+    type: string
+
+steps:
+
+- task: AzurePowerShell@5
+  displayName: '${{ parameters.resourceGroupName }}: Deprovision Azure Resources '
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    ScriptType: InlineScript
+    Inline: |     
+     $ResourceGroupName = "${{ parameters.resourceGroupName }}"
+     $resourceGroup = Get-AzResourceGroup -Name $ResourceGroupName -ErrorAction Ignore
+     
+     if ($null -eq $resourceGroup) {
+         Write-Host "##[error] Resource group $ResourceGroupName not found"
+         return
+     }
+     
+     $rgIsProtected = $false
+     $lock = Get-AzResourceLock -ResourceGroupName $ResourceGroupName -LockName ResourceDeletionProtection -ErrorAction SilentlyContinue
+     
+     if ($null -ne $lock) {
+         Write-Host "Removing resource group deletion protection rule"
+         $rgIsProtected = $true
+         Remove-AzResourceLock -LockId $lock.LockId -Force
+     }
+     
+     $sqlAdminLogin = Get-GgKeyVaultSecretValue -Name SQLServerAdminUsername -VaultName "$(ApplicationSharedKeyVaultName)"
+     $sqlAdminPw = Get-GgKeyVaultSecretValue -Name SQLServerAdminPassword -VaultName "$(ApplicationSharedKeyVaultName)"
+     
+     $bParamStr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sqlAdminLogin)
+     $sqlAdmLogin = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bParamStr)
+     
+     $result = Remove-GgResourceGroup -Name $ResourceGroupName -StorageAccountName "$(genericFileStorageAccountName)" -Mode Retain -SQLAdminUserName $sqlAdmLogin -SQLAdminPassword $sqlAdminPw -Retain @(${{ parameters.ResourceRetentionList }}) -BackupSQLDatabases "${{ parameters.BackupSQLDatabases }}"
+     
+     # Protect resource group from being deleted
+     if ($rgIsProtected) {
+         Write-Host 'Adding resource group protection rule'
+         Protect-GgResourceGroup -Name $ResourceGroupName
+         Write-Host 'Resource group protection rule added'
+     }
+     
+     if ($result) {
+         Write-Host "Successfully deprovisioned resource group." -ForegroundColor Green
+     } else {
+         Write-Host "Failed to deprovision resource group. Run system.debug for more information" -ForegroundColor Red
+     }
+     
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(not(canceled()), ${{ parameters.condition }})

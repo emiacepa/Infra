@@ -1,0 +1,35 @@
+trigger:
+  branches:
+    include:
+    develop
+  paths:
+    include:
+    services/**
+    '**/*PlatformDeployment.yml'
+    '**/*DeprovisionDeployment.yml'
+    '**/*ProtectionDeployment.yml'
+    '**/*StandardDeployment.yml'
+    '**/EnvironmentVariables/'
+    '**/*Variables.yml'
+
+            
+parameters:
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+- name: cleanPipelines
+  displayName: Delete pipelines that not match Service Folders
+  type: boolean
+  default: false
+
+stages:
+- stage: RUN_MAINTENANCE
+  displayName: Run Azure DevOps Maintenance
+  condition: ne(variables['Build.RequestedFor'], 'Project Collection Build Service (innovation-group)')
+  pool: "${{ parameters.buildAgentPool }}"
+  jobs:
+template: /ProceduresTemplates/Maintenance/Jobs/AzureDevopsMaintenanceJobs.yml
+    parameters: 
+      buildAgentPool:   ${{ parameters.buildAgentPool }}
+      cleanPipelines:   ${{ parameters.cleanPipelines }}

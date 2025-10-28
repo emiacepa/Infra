@@ -1,0 +1,227 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "name": {
+            "type": "String"
+        },
+        "virusScanServiceBusName": {
+            "type": "String"
+        },
+        "serviceBusResourceGroup": {
+            "type": "string"
+        },
+        "storageAccount": {
+            "type": "string"
+        },
+        "storageAccountResourceGroupName": {
+            "type": "string"
+        },
+        "connections": {
+            "type": "object",
+            "defaultValue": {
+                "azureeventgrid": {},
+                "servicebus": {}
+            }
+        },
+        "connectorSuffix": {
+            "type": "string"
+        }
+    },
+    "variables": {
+        "azureeventgridConnectionName": "[concat('azureeventgrid-', parameters('connectorSuffix'))]",
+        "serviceBusConnectionName": "[concat('servicebus-', parameters('connectorSuffix'))]"
+    },
+    "resources": [
+        {
+            "type": "Microsoft.Web/connections",
+            "name": "[variables('azureeventgridConnectionName')]",
+            "apiVersion": "2016-06-01",
+            "location": "[resourceGroup().location]",
+            "properties": {
+                "api": {
+                    "id": "[concat(subscription().id, '/providers/Microsoft.Web/locations/', resourceGroup().location, '/managedApis/azureeventgrid')]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Web/connections",
+            "name": "[variables('serviceBusConnectionName')]",
+            "apiVersion": "2016-06-01",
+            "location": "[resourceGroup().location]",
+            "properties": {
+                "api": {
+                    "id": "[concat(subscription().id, '/providers/Microsoft.Web/locations/', resourceGroup().location, '/managedApis/servicebus')]"
+                },
+                "parameterValues": {
+                    "connectionString": "[listKeys(resourceId(subscription().subscriptionId, parameters('serviceBusResourceGroup'), 'Microsoft.ServiceBus/namespaces/authorizationrules', parameters('virusScanServiceBusName'),'RootManageSharedAccessKey'), '2021-11-01').primaryConnectionString]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Logic/workflows",
+            "apiVersion": "2017-07-01",
+            "location": "[resourceGroup().location]",
+            "name": "[parameters('name')]",
+            "tags": "[resourceGroup().tags]",
+            "dependsOn": [
+                "[variables('azureeventgridConnectionName')]",
+                "[variables('serviceBusConnectionName')]"
+            ],
+            "properties": {
+                "state": "Enabled",
+                "definition": {
+                    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+                    "contentVersion": "1.0.0.0",
+                    "parameters": {
+                        "$connections": {
+                            "defaultValue": {},
+                            "type": "Object"
+                        }
+                    },
+                    "triggers": {
+                        "When_a_resource_event_occurs": {
+                            "splitOn": "@triggerBody()",
+                            "type": "ApiConnectionWebhook",
+                            "inputs": {
+                                "host": {
+                                    "connection": {
+                                        "name": "@parameters('$connections')['azureeventgrid']['connectionId']"
+                                    }
+                                },
+                                "body": {
+                                    "properties": {
+                                        "topic": "[resourceId(parameters('storageAccountResourceGroupName') , 'Microsoft.Storage/storageAccounts', parameters('storageAccount'))]",
+                                        "destination": {
+                                            "endpointType": "webhook",
+                                            "properties": {
+                                                "endpointUrl": "@listCallbackUrl()"
+                                            }
+                                        },
+                                        "filter": {
+                                            "includedEventTypes": [
+                                                "Microsoft.Storage.BlobCreated"
+                                            ],
+                                            "subjectBeginsWith": "/blobServices/default/containers/fileupload/"
+                                        }
+                                    }
+                                },
+                                "path": "/subscriptions/@{encodeURIComponent(subscription().id)}/providers/@{encodeURIComponent('Microsoft.Storage.StorageAccounts')}/resource/eventSubscriptions",
+                                "queries": {
+                                    "x-ms-api-version": "2017-09-15-preview"
+                                }
+                            }
+                        }
+                    },
+                    "actions": {
+                        "Send_message": {
+                            "runAfter": {
+                                "Initialize_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "ApiConnection",
+                            "inputs": {
+                                "host": {
+                                    "connection": {
+                                        "name": "@parameters('$connections')['servicebus']['connectionId']"
+                                    }
+                                },
+                                "method": "post",
+                                "body": {
+                                    "Label": "VirusScanResponseReceived",
+                                    "ContentData": "@{base64(concat('{','\n','\t\"VirusScanResponse\": {','\n','\t\t\"BlobId\": \"',substring(variables('Url'),56,36),'\",','\n','\t\t\"Status\": 1,','\n','\t\t\"ThreatInfo\": \"\",','\n','\t\t\"FileUrl\": \"',variables('url'),'\",','\n','\t\t\"Message\": \"No threats found\",','\n','\t\t\"DataItems\": null','\n','\t},','\n','\t\"Id\": \"',guid(),'\",','\n','\t\"CreationDate\": \"',triggerBody()?['eventTime'],'\",','\n','\t\"EventType\": null,','\n','\t\"Label\": \"VirusScanResponseReceived\",','\n','\t\"UserId\": \"e3cb33e4-cc2d-49eb-b8a0-4e100ac65931\",','\n','\t\"BusinessAreas\": [],','\n','\t\"ClaimCheckOptions\": null,','\n','\t\"RepublishCount\": 0,','\n','\t\"SkipFromSearch\": null,','\n','\t\"CorrelationId\": \"',guid(),'\",','\n','\t\"KeyProperties\": []','\n','}'))}"
+                                },
+                                "path": "/@{encodeURIComponent(encodeURIComponent('virus-scan-response-document'))}/messages",
+                                "queries": {
+                                    "systemProperties": "None"
+                                }
+                            }
+                        },
+                        "Parse_JSON": {
+                            "runAfter": {},
+                            "type": "ParseJson",
+                            "inputs": {
+                                "content": "@triggerBody()?['data']",
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "api": {
+                                            "type": "string"
+                                        },
+                                        "clientRequestId": {
+                                            "type": "string"
+                                        },
+                                        "requestId": {
+                                            "type": "string"
+                                        },
+                                        "eTag": {
+                                            "type": "string"
+                                        },
+                                        "contentType": {
+                                            "type": "string"
+                                        },
+                                        "contentLength": {
+                                            "type": "integer"
+                                        },
+                                        "blobType": {
+                                            "type": "string"
+                                        },
+                                        "url": {
+                                            "type": "string"
+                                        },
+                                        "sequencer": {
+                                            "type": "string"
+                                        },
+                                        "storageDiagnostics": {
+                                            "type": "object",
+                                            "properties": {
+                                                "batchId": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Initialize_variable": {
+                            "runAfter": {
+                                "Parse_JSON": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "url",
+                                        "type": "string",
+                                        "value": "@body('Parse_JSON')?['url']"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "outputs": {}
+                },
+                "parameters": {
+                    "$connections": {
+                        "value": {
+                            "azureeventgrid": {
+                                "id": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', resourceGroup().location, 'azureeventgrid')]",
+                                "connectionId": "[resourceId('Microsoft.Web/connections', variables('azureeventgridConnectionName'))]",
+                                "connectionName": "azureeventgrid"
+                            },
+                            "servicebus": {
+                                "id": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', resourceGroup().location, 'servicebus')]",
+                                "connectionId": "[resourceId('Microsoft.Web/connections', variables('serviceBusConnectionName'))]",
+                                "connectionName": "servicebus"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,64 @@
+parameters:
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+    
+name: service
+    type: string
+    
+name: project
+    type: string
+
+name: AddLogAnalyticsWorkspace
+    type: boolean
+
+
+
+jobs:
+deployment: DeployInsightsGeneric
+    displayName: Generic Insights Secondary_Services_${{ parameters.environmentName }}
+    environment: ${{ parameters.environmentName }}
+    condition:  and(not(canceled()), eq('${{ parameters.AddLogAnalyticsWorkspace }}','true'))
+    variables:
+    group: Endpoint Variables ${{ parameters.project }} - YAML
+    group: Region Variables ${{ parameters.project }} EU - YAML
+    group: Environment Variables ${{ parameters.project }} ${{ parameters.environmentName }} - YAML
+    group: Standard Variables ${{ parameters.project }} - YAML
+    group: Service Variables ${{ parameters.service }} - YAML
+    template: /Services/${{ parameters.project }}/${{ parameters.service }}/Variables.yml
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          download: none
+
+          checkout: Self
+              fetchDepth: 1
+              fetchTags: false
+
+          template: /DeploymentTemplates/SecondaryServicesDeployment/Steps/TransformParameters.yml
+
+          template: /ResourceTemplates/OpInsightWorkspace/OpInsightWorkspaceSteps.yml
+              parameters:
+                displayName:        'Log Analytics Workspace: $(LogAnalyticsWorkspace)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'OpInsightWorkspace'
+                parametersFileName: 'OpInsightWorkspace'
+                condition:          eq(variables['AddLogAnalyticsWorkspace'],'true')
+                deployOnlySecondaryServices: true
+
+          template: /ResourceTemplates/AppInsights/AppInsightsSteps.yml
+              parameters:
+                displayName:        'AppInsights: $(AppInsightsName)'
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                resourceType:       'AppInsights'
+                parametersFileName: 'AppInsights'
+                condition:          eq(variables['AddLogAnalyticsWorkspace'],'true')
+                deployOnlySecondaryServices: true
+
+ 

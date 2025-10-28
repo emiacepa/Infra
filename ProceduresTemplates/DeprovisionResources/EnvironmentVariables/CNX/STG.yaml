@@ -1,0 +1,8 @@
+variables:
+#__MaintenanceReplacement__
+        Product2 Inbound Integration:   true
+        Product2 Inbound Processor:     true
+        Product2 Outbound Integration:  true
+        Product2:                  true
+        Product2 Generic:          true
+#__MaintenanceReplacement__

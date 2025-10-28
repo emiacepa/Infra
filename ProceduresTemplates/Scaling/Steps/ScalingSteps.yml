@@ -1,0 +1,165 @@
+parameters:
+  EnvironmentName: ''
+  Service: ''
+  serviceConnection: ''
+  ScaleAction: ''
+  AppServicePlanSkusPath: ''
+
+steps:
+download: GenericARM
+    artifact: AppServicePlansSkus
+    displayName: ⬇️ Download "AppServicePlansSkus" artifacts
+
+pwsh: |
+      # Get all pipeline variables
+      $variables = Get-ChildItem Env:
+
+      # Display the variables
+      foreach ($variable in $variables) {
+          Write-Host "$($variable.Name) = $($variable.Value)"
+      }
+    errorActionPreference: continue
+    displayName: "🖥️ Info Display"
+
+task: PowerShell@2
+    displayName: "Replace AppServicePlans SKU variables"
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        Write-Host "Starting AppServicePlans SKU variable replacement"
+        Write-Host "Service: ${{ parameters.Service }}"
+        Write-Host "Environment: ${{ parameters.EnvironmentName }}"
+        Write-Host "JSON Path: ${{ parameters.AppServicePlanSkusPath }}"
+
+        # Load JSON
+        $jsonContent = Get-Content "${{ parameters.AppServicePlanSkusPath }}" -Raw | ConvertFrom-Json
+        $envConfig = $jsonContent."${{ parameters.Service }}"."${{ parameters.EnvironmentName }}"
+
+        Write-Host "Found $($envConfig.PSObject.Properties.Count) variables to process"
+
+        foreach ($key in $envConfig.PSObject.Properties.Name) {
+            $value = $envConfig.$key
+            $originalValue = $value
+            Write-Host "`nProcessing variable: $key"
+            Write-Host "Original value: $originalValue"
+            
+            # Replace $(VAR_NAME) with $env:VAR_NAME values
+            while ($value -match '\$\(([^)]+)\)') {
+                $envVarName = $matches[1]
+                $resolved = [System.Environment]::GetEnvironmentVariable($envVarName)
+                Write-Host "  Replacing $($envVarName) with: $resolved"
+                $value = $value -replace "\$\($envVarName\)", $resolved
+            }
+            
+            Write-Host "Final value: $value"
+            # Update the value in the JSON object
+            $envConfig.$key = $value
+        }
+
+        # Write the updated JSON back to file
+        $jsonContent | ConvertTo-Json -Depth 10 | Set-Content "${{ parameters.AppServicePlanSkusPath }}" -Encoding UTF8
+        Write-Host "`nUpdated JSON file with resolved values"
+        Write-Host "AppServicePlans SKU variable replacement complete"
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+task: AzurePowerShell@5
+    displayName: "${{ parameters.ScaleAction }} SQL Servers for ${{ parameters.Service }}"
+    inputs:
+      azureSubscription: "${{ parameters.serviceConnection }}"
+      ScriptType: "InlineScript"
+      FailOnStandardError: false
+      azurePowerShellVersion: "LatestVersion"
+      pwsh: true
+      Inline: |
+        try {
+            $sqlServers = Get-AzResource -ResourceGroupName '$(RESOURCEGROUPNAME)' | Where-Object { $_.ResourceType -eq 'Microsoft.Sql/servers' }
+
+            if ("${{ parameters.ScaleAction }}" -eq "downscale") {
+                ProcessSqlDatabases -sqlServers $sqlServers -ResourceGroupName '$(RESOURCEGROUPNAME)' -Downscale
+            } else {
+                ProcessSqlDatabases -sqlServers $sqlServers -ResourceGroupName '$(RESOURCEGROUPNAME)'
+            }            
+            
+            Write-Host "##vso[task.setvariable variable=scalingResult]success"
+            Write-Host "##vso[task.setvariable variable=scalingErrorMessage]"
+            Write-Host "${{ parameters.ScaleAction }} SQL servers succeeded for ${{ parameters.Service }}"
+            
+        } catch {
+            Write-Host "##vso[task.setvariable variable=scalingResult]failed"
+            Write-Host "##vso[task.setvariable variable=scalingErrorMessage]$($_.Exception.Message)"
+            Write-Host "##[error]$($_.Exception.Message)"
+            throw "${{ parameters.ScaleAction }} SQL servers failed for ${{ parameters.Service }}"
+        }
+
+task: AzurePowerShell@5
+    displayName: "${{ parameters.ScaleAction }} ${{ parameters.Service }}"
+    inputs:
+      azureSubscription: "${{ parameters.serviceConnection }}"
+      ScriptType: "InlineScript"
+      FailOnStandardError: false
+      azurePowerShellVersion: "LatestVersion"
+      pwsh: true
+      Inline: |
+        try {
+            Invoke-AppServicePlanScaling `
+                -ConfigPath "${{ parameters.AppServicePlanSkusPath }}" `
+                -ServiceName "${{ parameters.Service }}" `
+                -ResourceGroupName "$(resourceGroupName)" `
+                -Operation ${{ parameters.ScaleAction }} `
+                -EnvironmentName "${{ parameters.EnvironmentName }}"
+            
+            Write-Host "##vso[task.setvariable variable=scalingResult]success"
+            Write-Host "##vso[task.setvariable variable=scalingErrorMessage]"
+            Write-Host "${{ parameters.ScaleAction }} succeeded for ${{ parameters.Service }}"
+            
+        } catch {
+            Write-Host "##vso[task.setvariable variable=scalingResult]failed"
+            Write-Host "##vso[task.setvariable variable=scalingErrorMessage]$($_.Exception.Message)"
+            Write-Host "##[error]$($_.Exception.Message)"
+            throw "${{ parameters.ScaleAction }} failed for ${{ parameters.Service }}"
+        }
+
+task: PowerShell@2
+    displayName: "Generate test results for ${{ parameters.Service }}"
+    condition: always()
+    inputs:
+      targetType: "inline"
+      pwsh: true
+      script: |
+        $resourceGroupName = "${{ parameters.Service }}"
+        $testResultFile = "${{ parameters.EnvironmentName }}_test-results-${{ replace(parameters.Service, '[^a-zA-Z0-9]', '-') }}.xml"
+        $scalingResult = "$(scalingResult)"
+        $errorMessage = "$(scalingErrorMessage)"
+
+        if ($scalingResult -eq "success") {
+            # Create success test result
+            @"
+        <?xml version="1.0" encoding="UTF-8"?>
+        <testsuite name="ScaleAzureResources">
+            <testcase classname="ScaleAzureResources.TestClass" name="$resourceGroupName" time="1">
+            </testcase>
+        </testsuite>
+        "@ | Out-File -FilePath "$(System.DefaultWorkingDirectory)/$testResultFile" -Encoding UTF8
+        } else {
+            # Create failure test result
+            @"
+        <?xml version="1.0" encoding="UTF-8"?>
+        <testsuite name="ScaleAzureResources">
+            <testcase classname="ScaleAzureResources.TestClass" name="$resourceGroupName" time="1">
+                <failure message="Failed to ${{ parameters.ScaleAction }} resource group $resourceGroupName - $errorMessage"></failure>
+            </testcase>
+        </testsuite>
+        "@ | Out-File -FilePath "$(System.DefaultWorkingDirectory)/$testResultFile" -Encoding UTF8
+        }
+
+        Write-Host "Test result file created: $testResultFile"
+
+task: PublishPipelineArtifact@1
+    displayName: "Publish test results for ${{ parameters.Service }}"
+    condition: always()
+    inputs:
+      targetPath: "$(System.DefaultWorkingDirectory)/${{ parameters.EnvironmentName }}_test-results-${{ replace(parameters.Service, '[^a-zA-Z0-9]', '-') }}.xml"
+      artifact: "${{ parameters.EnvironmentName }}_test-results-${{ replace(parameters.Service, '[^a-zA-Z0-9]', '-') }}"
+      publishLocation: "pipeline"

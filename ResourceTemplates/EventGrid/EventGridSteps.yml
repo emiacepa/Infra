@@ -1,0 +1,118 @@
+parameters:
+  - name: serviceConnection
+    type: string
+
+  - name: displayName
+    type: string
+
+  - name: resourceType
+    type: string
+
+  - name: parametersFileName
+    type: string
+
+  - name: condition
+    type: string
+
+  - name: retryCount
+    type: string
+    default: "1"
+
+steps:
+  - task: AzurePowerShell@5
+    displayName: "${{ parameters.displayName }}: Validate Event Subscription can be created"
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      ScriptType: InlineScript
+      Inline: |
+        # Determine resource configuration based on deployment type
+        if ('$(AddThumbnailEventGrid)' -eq 'true') {
+            $resourceName  = "$(EgThuDestinationObject)"
+            $codeFunction  = 'ResizeImageTrigger'
+            $variableToSet = 'AddThumbnailEventGrid'
+            $resourceGroupNameToUse = "$(resourceGroupName)"
+        }
+        # Check for UKP system with custom event grid first (more specific condition)
+        elseif ('$(AddCustomEventGrid)' -eq 'true' -and '$(SystemIdentifier)' -eq 'Product2') {
+            $resourceName  = "ig-$(region)-$(environmentName)-product2inboundprocessor-functions"
+            $codeFunction  = 'MalwareScanningServiceBusTrigger'
+            $variableToSet = 'AddCustomEventGrid'
+            $resourceGroupNameToUse = "$(regionName)-$(environment)01-RGP-APPPRODUCT2IP01"
+        }
+        # Then check for standard custom event grid
+        elseif ('$(AddCustomEventGrid)' -eq 'true') {
+            $resourceName  = "$(FrameworkFunctionsName)"
+            $codeFunction  = 'AntimalwareScanEventGridTrigger'
+            $variableToSet = 'AddCustomEventGrid'
+            $resourceGroupNameToUse = "$(resourceGroupName)"
+        }
+        else {
+            Write-Host "Neither Thumbnail nor Custom topic was specified. If this is a new deployment type, add it to the script. Event Grid will not be created."
+            return
+        }
+
+        Write-Host "Checking if function $resourceName exists inside of resource group $resourceGroupNameToUse"
+
+        $functionApp = Get-AzFunctionApp -ResourceGroupName $resourceGroupNameToUse -Name $resourceName
+
+        if ($null -eq $functionApp) {
+            Write-Host "Function app not yet deployed. Event Grid will not be created."
+            Write-Host "##vso[task.setvariable variable=$variableToSet]false"
+            return
+        }
+
+        Write-Host "Checking if function code has been deployed"
+
+        $functions = Get-AzResource -ResourceGroupName $resourceGroupNameToUse -Name $resourceName -ResourceType 'Microsoft.Web/sites/functions' -ApiVersion '2024-04-01' | Where-Object -Property Name -Match -Value $codeFunction
+
+        if ($null -eq $functions) {
+            Write-Host "Functions not yet deployed. Event Grid subscription will not be created."
+            Write-Host "##vso[task.setvariable variable=$variableToSet]false"
+            return
+        }
+
+        Write-Host "Function code has been deployed"
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    condition: and(succeeded(), ${{ parameters.condition }})
+
+
+  - template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName:        ${{ parameters.displayName }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       ${{ parameters.resourceType }}
+      parametersFileName: ${{ parameters.parametersFileName }}
+      retryCount:         ${{ parameters.retryCount }}
+      condition:          ${{ parameters.condition }}
+
+  - task: AzurePowerShell@5
+    displayName: '${{ parameters.displayName }}: Storage Account Defender Event Grid Roles'
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      ScriptType: InlineScript
+      Inline: |
+        # Get StorageDataScanner apps and Event Grid topics
+        $apps = Get-AzADServicePrincipal | Where-Object { $_.DisplayName -like "*StorageDataScanner*" }
+        $eventGridTopics = Get-AzEventGridTopic | Where-Object { $_.Name -like "*virusscanlistener*" }
+        Write-Host ("Found {0} scanner apps and {1} Event Grid topics" -f $apps.Count, $eventGridTopics.Count)
+
+        foreach ($app in $apps) {
+            foreach ($topic in $eventGridTopics) {
+                try {
+                    New-AzRoleAssignment `
+                        -ObjectId $app.Id `
+                        -RoleDefinitionName "EventGrid Data Sender" `
+                        -Scope $topic.Id
+
+                    Write-Host ("Added EventGrid Data Sender role for {0} to topic {1}" -f $app.DisplayName, $topic.Name)
+                }
+                catch {
+                    Write-Host ("Error for {0} on topic {1}: {2}" -f $app.DisplayName, $topic.Name, $_.Exception.Message)
+                }
+            }
+        }
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    continueOnError: true
+    condition: and(succeeded(), ${{ parameters.condition }}, eq(variables['AddStorageAccountDefender'],'true'))

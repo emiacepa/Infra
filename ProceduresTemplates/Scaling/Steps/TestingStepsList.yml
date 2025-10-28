@@ -1,0 +1,84 @@
+parameters:
+  name: environmentName
+      type: string
+
+  name: Services
+      type: object
+
+steps:
+  powershell: |
+          $name = "Manually Upscale or Downscale resources"
+          Write-Host "##vso[build.updatebuildnumber]$name"
+      displayName: "Set build name"
+      condition: eq(variables['Build.CronSchedule.DisplayName'], '')
+
+    # Download all test result artifacts
+  ${{ each Service in parameters.Services}}:
+        task: DownloadPipelineArtifact@2
+            displayName: "Download test results for ${{ Service.name }}"
+            condition: always()
+            inputs:
+                buildType: "current"
+                artifactName: "${{ parameters.EnvironmentName }}_test-results-${{ replace(Service.name, '[^a-zA-Z0-9]', '-') }}"
+                targetPath: "$(System.DefaultWorkingDirectory)/test-results/"
+
+    # Consolidate all test results
+  task: PowerShell@2
+      displayName: "Consolidate all test results"
+      condition: always()
+      inputs:
+          targetType: "inline"
+          pwsh: true
+          script: |
+              # Create consolidated test results file
+              $consolidatedResults = @"
+              <?xml version="1.0" encoding="UTF-8"?>
+              <testsuite name="ScaleAzureResources">
+              "@
+
+              # Collect all individual test result files
+              $testResultFiles = Get-ChildItem -Path "$(System.DefaultWorkingDirectory)/test-results/" -Filter "*.xml" -Recurse
+
+              foreach ($file in $testResultFiles) {
+                  Write-Host "Processing test result file: $($file.FullName)"
+                  [xml]$testContent = Get-Content $file.FullName
+                  
+                  # Extract testcase elements and add to consolidated results
+                  foreach ($testcase in $testContent.testsuite.testcase) {
+                      if ($testcase.failure) {
+                          $consolidatedResults += @"
+
+                  <testcase classname="$($testcase.classname)" name="$($testcase.name)" time="$($testcase.time)">
+                      <failure message="$($testcase.failure.message)"></failure>
+                  </testcase>
+              "@
+                      } else {
+                          $consolidatedResults += @"
+
+                  <testcase classname="$($testcase.classname)" name="$($testcase.name)" time="$($testcase.time)">
+                  </testcase>
+              "@
+                      }
+                  }
+              }
+
+              $consolidatedResults += @"
+
+              </testsuite>
+              "@
+
+              # Write consolidated results
+              $consolidatedResults | Out-File -FilePath "$(System.DefaultWorkingDirectory)/consolidated-test-results.xml" -Encoding UTF8
+
+              Write-Host "Consolidated test results created successfully"
+
+    # Publish consolidated test results
+  task: PublishTestResults@2
+      displayName: "Publish Consolidated Test Results"
+      condition: always()
+      inputs:
+          testResultsFormat: "JUnit"
+          testResultsFiles: "consolidated-test-results.xml"
+          mergeTestResults: true
+          searchFolder: "$(System.DefaultWorkingDirectory)/"
+          publishRunAttachments: true

@@ -1,0 +1,33 @@
+steps:
+- pwsh: |
+    git checkout -b "maintenance/$(Build.BuildId)"
+    git reset --soft $(git rev-list --max-parents=0 HEAD) # Reset to the first commit
+    git commit -m "MAINTENANCE: Update Standard, Deprovision, Protection, Service and Platform deployments. [skip ci]"
+  displayName: "Squash commits into a single commit"
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+- task: CreatePullRequest@1
+  inputs:
+    repoType: "Azure DevOps"
+    repositorySelector: "currentBuild"
+    sourceBranch: "maintenance/$(Build.BuildId)"
+    targetBranch: "develop"
+    title: "MAINTENANCE: Merge [BRANCH_NAME] into develop [skip ci]"
+    description: "Update Service YAML files and variables. Update Platform deployment YAML files. Update Deprovision YAML files. Update Protection YAML files"
+    linkWorkItems: false
+    bypassPolicy: true
+    bypassReason: "Maintenance"
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  displayName: "Create and merge PR"
+
+- pwsh: |
+    $branchName = 'maintenance/$(Build.BuildId)'
+    Write-Host "Deleting branch: $branchName"
+    git push origin --delete $branchName
+  displayName: "Delete branch: maintenance/$(Build.BuildId)"
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)

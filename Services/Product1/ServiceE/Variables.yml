@@ -1,0 +1,7 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddAppFunctionService: true
+  AddAppServicePlan: true
+  AddSearchServices: true
+  AddStorageAccount: true
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)

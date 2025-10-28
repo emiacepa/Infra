@@ -1,0 +1,105 @@
+trigger: none
+
+stages:
+ - stage: validate
+   displayName: 'validate'
+
+   jobs:
+ deployment: test
+     environment: Dev
+     timeoutInMinutes: 120
+     displayName: 'test'
+     pool:
+        name: "$(buildAgentPool)"
+        demands:
+        bicep
+     strategy:
+       runOnce:
+         deploy:
+           steps:
+          checkout: self
+
+          task: BicepInstall@0
+              displayName: 'Pre: Set up bicep'
+
+          task: PowerShell@2
+              displayName: 'PS: Run codeTests'
+              inputs:
+                filePath: '.vscode/codeTests.ps1'
+                warningPreference: 'continue'
+                failOnStderr: true
+                showWarnings: true
+                pwsh: true
+
+            # - task: AzurePowerShell@5
+            #   displayName: 'PS: Run codeTests'
+            #   inputs:
+            #     azureSubscription: 'IG-DEV01'
+            #     ScriptType: 'FilePath'
+            #     ScriptPath: '.vscode/codeTests.ps1'
+            #     #ScriptArguments: '-CI'
+            #     FailOnStandardError: true
+            #     azurePowerShellVersion: 'LatestVersion'
+            #     pwsh: true
+            #   env:
+            #     sdwPath: "$(System.DefaultWorkingDirectory)"
+
+            # - task: RunARMTTKTestsXPlat@1
+            #   displayName: 'Run ARM-TTK (XPlat)'
+            #   inputs:
+            #     templatelocation: '$(System.DefaultWorkingDirectory)/deployment/templates'
+            #     resultLocation: '$(System.DefaultWorkingDirectory)/results'
+            #     skipTests: 'VM Size Should Be A Parameter, DeploymentParameters Should Have Value, DeploymentTemplate Must Not Contain Hardcoded Uri, Template Should Not Contain Blanks, IDs Should Be Derived From ResourceIDs, ResourceIds should not contain, apiVersions Should Be Recent, DependsOn Best Practices, providers apiVersions Is Not Permitted, Location Should Not Be Hardcoded, Parameters Must Be Referenced'
+            #     cliOutputResults: true
+            #     recurse: true
+            #     usePSCore: true
+            #     useAzBicep: true
+
+          task: PublishTestResults@2
+              displayName: 'Publish Test Results Pester NUnit commitValidate.Results.xml'
+              condition: always()
+              inputs:
+                testResultsFormat: 'NUnit'
+                testResultsFiles: '$(System.DefaultWorkingDirectory)\commitValidate.Results.xml'
+                mergeTestResults: true
+                failTaskOnFailedTests: true
+
+          task: PublishTestResults@2
+              displayName: 'Publish Test Results NUnit armttk'
+              condition: always()
+              inputs:
+                testResultsFormat: 'NUnit'
+                testResultsFiles: '$(System.DefaultWorkingDirectory)\results\*.xml'
+                mergeTestResults: true
+                failTaskOnFailedTests: true
+
+          task: PublishTestResults@2
+              displayName: 'Publish Script Analyzer TestResults JUnit'
+              condition: always()
+              inputs:
+                testResultsFormat: 'JUnit'
+                testResultsFiles: |
+                  Test-*.xml
+                mergeTestResults: true
+                failTaskOnFailedTests: true
+                searchFolder: "$(System.DefaultWorkingDirectory)/TestResults/"
+
+          task: PublishTestResults@2
+              displayName: 'Publish Test Results JUnit'
+              condition: always()
+              inputs:
+                testResultsFormat: 'JUnit'
+                testResultsFiles: |
+                  Test-*.xml
+                mergeTestResults: true
+                failTaskOnFailedTests: true
+                searchFolder: "$(System.DefaultWorkingDirectory)/JUnitResults/"
+
+          task: PublishCodeCoverageResults@1
+              displayName: "Publish code coverage"
+              inputs:
+                codeCoverageTool: JaCoCo
+                summaryFileLocation: '$(System.DefaultWorkingDirectory)\commitValidate.Coverage.xml'
+                pathToSources: '$(System.DefaultWorkingDirectory)/powershell'
+              continueOnError: true
+              condition: always()

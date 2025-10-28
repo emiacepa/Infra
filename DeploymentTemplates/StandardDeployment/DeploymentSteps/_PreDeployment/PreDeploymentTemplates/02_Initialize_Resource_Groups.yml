@@ -1,0 +1,26 @@
+parameters:
+  SubscriptionName: ""
+  retryCount: 1
+  deployOnlySecondaryServices: false
+  displayName: ""
+  ResourceGroupName: ""
+  AzureLocation: ""
+
+steps:
+task: AzurePowerShell@5
+    displayName: "${{ parameters.displayName }}"
+    retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: InlineScript
+      Inline: |
+        [bool] $mergeTagSwitch = [bool]::TryParse("$(MergeRgTags)", [ref] $null)
+        $resourceGroupTags = $env:resourceGroupTags
+        $tags = @{}
+        $tagList = ConvertFrom-Json "$resourceGroupTags"
+        $tagList | ForEach-Object { $tags.add($_.tag, $_.val) }
+
+        Deploy-GgResourceGroup -Name "${{ parameters.ResourceGroupName }}" -Location "${{ parameters.AzureLocation}}" -Tag $tags -MergeTags:$mergeTagSwitch -ErrorAction Stop
+        Write-Host "Resource group '${{ parameters.ResourceGroupName }}' successfully deployed"
+      azurePowerShellVersion: LatestVersion
+      pwsh: true

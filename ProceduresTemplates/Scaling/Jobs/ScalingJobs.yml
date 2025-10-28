@@ -1,0 +1,38 @@
+parameters:
+name: Services
+    type: object
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: ScaleAction
+    type: string
+  
+name: AppServicePlanSkusPath
+    type: string
+
+jobs:
+${{ each Service in parameters.Services }}:
+    deployment: ${{ replace(replace(Service.name,' ',''),'-','_') }}_${{ parameters.ScaleAction }}
+        environment: ${{ parameters.environmentName }}
+        displayName: "${{ Service.name }}: ${{ parameters.ScaleAction }} ${{ Service.name}}"
+        condition: not(canceled())
+        variables:
+        group: "Service Variables ${{ Service.name }} - YAML"
+        workspace:
+          clean: all
+        timeoutInMinutes: 180
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+              template: /ProceduresTemplates/Scaling/Steps/ScalingSteps.yml
+                  parameters:
+                    EnvironmentName: ${{ parameters.environmentName }}
+                    Service: ${{ Service.name }}
+                    serviceConnection: ${{ parameters.serviceConnection }}
+                    ScaleAction: ${{ parameters.ScaleAction }}
+                    AppServicePlanSkusPath: ${{ parameters.AppServicePlanSkusPath }}

@@ -1,0 +1,54 @@
+parameters:
+    displayName: ""
+    SubscriptionName: ""
+    ResourceGroupName: "$(ResourceGroupName)"
+    retryCount: 1
+    condition: ""
+
+steps:
+task: AzurePowerShell@5
+    displayName: "${{ parameters.displayName }}"
+    condition: ${{ parameters.condition }}
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    inputs:
+        azureSubscription: "${{ parameters.SubscriptionName }}"
+        ScriptType: InlineScript
+        Inline: |
+            $ResourceGroupName = "${{ parameters.ResourceGroupName }}"
+            $keepDeployments = 700
+            Write-Output "Targeting $ResourceGroupName"
+
+            try {
+                $deployments = Get-AzResourceGroupDeployment -ResourceGroupName $ResourceGroupName
+                Write-Host ("Deployments in {0}: '{1}'" -f $ResourceGroupName, $deployments.Count)
+
+                if ($deployments.Count -gt $keepDeployments) {
+                    $locks = Get-AzResourceLock -ResourceGroupName $ResourceGroupName | Select-Object Name, LockLevel, Notes, ResourceGroupName, LockId
+                    $locks | ForEach-Object { Remove-AzResourceLock -LockId $_.LockId -Force }
+
+                    $deployments | Sort-Object Timestamp -Descending | Select-Object -Skip $keepDeployments | ForEach-Object {
+                        try {
+                            Remove-AzResourceGroupDeployment -ResourceGroupName $ResourceGroupName -DeploymentName $_.DeploymentName
+                            Write-Host ("Deployment deleted: '{0}'" -f $_.DeploymentName)
+                        }
+                        catch {
+                            Write-Host ("##[error]Error deleting deployment '{0}': {1}" -f $_.DeploymentName, $_.Exception.Message)
+                        }
+                    }
+                    Write-Host "Deployments cleanup completed"
+
+                    $locks | ForEach-Object {
+                        New-AzResourceLock -LockName $_.Name -LockLevel $_.LockLevel -ResourceGroupName $_.ResourceGroupName -LockNotes $_.Notes -Force
+                    }
+                }
+                else {
+                    Write-Host ("Less than {0} deployments to delete, only {1}" -f $keepDeployments, $deployments.Count)
+                }
+            }
+            catch {
+                Write-Error ("##[error]Error processing resource group deployments: {0}" -f $_.Exception.Message)
+            }
+        FailOnStandardError: true
+        azurePowerShellVersion: LatestVersion
+        pwsh: true
+    continueOnError: true

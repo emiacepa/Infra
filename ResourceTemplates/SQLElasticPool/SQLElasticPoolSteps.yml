@@ -1,0 +1,57 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- task: AzurePowerShell@5
+  displayName: "💠🔧 SQL Elastic Pool: Update DTU capacity"
+  inputs:
+      azureSubscription: "${{ parameters.serviceConnection }}"
+      ScriptType: InlineScript
+      Inline: |
+        $pool = Get-AzSqlElasticPool -ElasticPoolName "$(poolName)" -ServerName "$(sqlServerName)" -ResourceGroupName "$(resourceGroupName)" -ErrorAction SilentlyContinue
+
+        if ($null -ne $pool) {
+            if (([int] $env:POOLSKUDTUCAPACITY -lt $pool.Capacity) -or ([int] $env:POOLDBDTUMAX -lt $pool.DatabaseCapacityMax) -or ([System.Int64] $env:POOLDBDTUMAX -lt $pool.MaxSizeBytes)) {
+                Write-Output ('##vso[task.setvariable variable=POOLSKUDTUCAPACITY;]{0}' -f $pool.Capacity)
+                Write-Output ('##vso[task.setvariable variable=POOLDBDTUMIN;]{0}' -f $pool.DatabaseCapacityMin)
+                Write-Output ('##vso[task.setvariable variable=POOLDBDTUMAX;]{0}' -f $pool.DatabaseCapacityMax)
+                Write-Output ('##vso[task.setvariable variable=POOLDBBYTESIZE;]{0}' -f $pool.MaxSizeBytes)
+
+                Write-Host 'Elastic pool size variables where updated to:'
+                Write-Host ('POOLSKUDTUCAPACITY: {0}' -f $pool.Capacity)
+                Write-Host ('POOLDBDTUMIN: {0}' -f $pool.DatabaseCapacityMin)
+                Write-Host ('POOLDBDTUMAX: {0}' -f $pool.DatabaseCapacityMax)
+                Write-Host ('POOLDBBYTESIZE: {0}' -f $pool.MaxSizeBytes)
+            }
+        }
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+  

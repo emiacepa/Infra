@@ -1,0 +1,102 @@
+parameters:
+  SubscriptionName: ""
+  condition: ""
+  retryCount: 1
+  displayName: ""
+  keyVaultAccessPolicies: ""
+  keyVaultAccessPoliciesAdditional: ""
+  ResourceGroupName: ""
+  KeyvaultName: ""
+  AzureLocation: ""
+
+
+steps:
+task: AzurePowerShell@5
+    displayName: "${{ parameters.displayName }}"
+    condition: and(succeeded(), ${{ parameters.condition }})
+    retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: InlineScript
+      Inline: |
+        [bool] $kvPurgeProtection = [bool]::TryParse($env:KEYVAULTENABLEPURGEPROTECTION, [ref] $null)
+        [string] $KeyvaultPolicyConfig = '${{ parameters.keyVaultAccessPolicies }}'
+        [string] $KeyvaultPolicyConfigAdditional = '${{ parameters.keyVaultAccessPoliciesAdditional }}'
+        [string] $keysJson = $env:PREKEYSLIST
+        [string] $SecretsJson = $env:PRESECRETSLIST
+
+        # Key Vault
+        Write-Host '##[section] Deploy Key Vault'
+        Deploy-GgKeyVault -ResourceGroupName ${{ parameters.ResourceGroupName }} -VaultName ${{ parameters.KeyvaultName }} -Location ${{ parameters.azureLocation}} -Sku Standard -EnabledForDeployment -EnabledForTemplateDeployment -EnablePurgeProtection:$kvPurgeProtection -Verbose -ErrorAction Stop
+        Write-Host "Key Vault '${{ parameters.KeyvaultName }}' deployed"
+
+        # Key vault permissions
+        # Key policies: all,decrypt,encrypt,unwrapKey,wrapKey,verify,sign,get,list,update,create,import,delete,backup,restore,recover,purge
+        Write-Host '##[section] Assign key vault access policies.'
+
+        Set-GgMultipleKeyVaultAccessPolicy -PolicyConfig $KeyvaultPolicyConfig -Execution pre
+        Set-GgMultipleKeyVaultAccessPolicy -PolicyConfig $KeyvaultPolicyConfigAdditional -Execution pre
+
+        ## Enable Soft-delete
+        ($resource = Get-AzResource -ResourceId (Get-AzKeyVault -VaultName ${{ parameters.KeyvaultName }}).ResourceId).Properties |
+            Add-Member -MemberType 'NoteProperty' -Name 'enableSoftDelete' -Value 'true' -Force
+        Set-AzResource -ResourceId $resource.ResourceId -Properties $resource.Properties -Force -Verbose
+
+        ## Enable PurgeProtection
+        ($resource = Get-AzResource -ResourceId (Get-AzKeyVault -VaultName ${{ parameters.KeyvaultName }}).ResourceId).Properties |
+            Add-Member -MemberType 'NoteProperty' -Name 'enablePurgeProtection' -Value 'true' -Force
+        Set-AzResource -ResourceId $resource.ResourceId -Properties $resource.Properties -Force -Verbose
+
+
+        # Set Keyvault Keys
+        Write-Host '##[section] Set key vault keys'
+        if (0 -ne $keysJson.Length) {
+            $keys = ConvertFrom-Json -InputObject $keysJson
+
+            foreach ($key in $keys) {
+                Add-GgKeyVaultKey -VaultName ${{ parameters.KeyvaultName }} -Name $key.name
+            }
+        }
+
+        # Set Keyvault Secrets
+        Write-Host '##[section] Set key vault secrets'
+        if (0 -ne $SecretsJson.Length) {
+
+            # Allow custom token transformations
+            $TransformedSecrets = Invoke-GgTextTransform -InputText $SecretsJson
+
+            $Secrets = ConvertFrom-Json -InputObject $TransformedSecrets
+
+            foreach ($secret in $Secrets) {
+
+                # Secrets cannot be created with blank values.
+                # Values with an empty value will have their values auto generated.
+                if ($secret.value -eq '') {
+                    Set-GgKeyVaultSecretRandomValue -VaultName ${{ parameters.KeyvaultName }} -Name $secret.name
+                    continue
+                }
+
+                # Values with a $ sign will force a new value everytime this script executes
+                if ($secret.value -eq '$') {
+                    Set-GgKeyVaultSecretRandomValue -VaultName ${{ parameters.KeyvaultName }} -Name $secret.name -Force
+                    continue
+                }
+
+                # Values with a # sign will generate a new SQL compliant password
+                if ($secret.value -eq '#') {
+                    Set-GgKeyVaultSecretRandomValue -VaultName ${{ parameters.KeyvaultName }} -Name $secret.name -For SqlLogins
+                    continue
+                }
+
+                # Values with a ## will generate a new SQL compliant password and force a keyvault update
+                if ($secret.value -eq '##') {
+                    Set-GgKeyVaultSecretRandomValue -VaultName ${{ parameters.KeyvaultName }} -Name $secret.name -For SqlLogins -Force
+                    continue
+                }
+
+                Set-GgKeyVaultSecretValue -VaultName ${{ parameters.KeyvaultName }} -Name $secret.name -SecretValue (ConvertTo-SecureString $secret.value -AsPlainText -Force) -Overwrite Different
+            }
+        }
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+

@@ -1,0 +1,112 @@
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+parameters:
+- name: Project
+  type: string
+  default: Product2
+  values:
+  Product2
+
+- name: DeployGeneric
+  displayName: Trigger Generic Stage first?
+  type: boolean
+  default: true
+    
+- name: jobsToRun
+  type: string
+  default: All
+  values:
+  'All'
+  'Pre-Deployment'
+  'Deployment'
+  'Post-Deployment'
+  'Exclude Pre-Deployment'
+  'Exclude Post-Deployment'
+
+- name: CustomDeployment
+  displayName: Custom Deployment (only AppSettings, only AppSites...)
+  type: string
+  default: Default
+  values:
+  Default
+  Fully custom. Check deploymentVariables param (bottom of the page)
+  Deploy just AppSettings
+  Deploy just AppSites
+  Deploy just Secondary Services
+    
+#__MaintenanceReplacement__
+- name: Services
+  type: object
+  default: 
+  name: Product2 Inbound Integration
+  name: Product2 Inbound Processor
+  name: Product2 Outbound Integration
+  name: Product2
+- name: ServicesWaitFirst
+  type: object
+  default: 
+  name: Product2 Generic
+#__MaintenanceReplacement__
+
+- name: DEV
+  type: boolean
+  default: false
+- name: TST
+  type: boolean
+  default: false
+- name: UAT
+  type: boolean
+  default: false
+- name: STG
+  type: boolean
+  default: false
+- name: PRD
+  type: boolean
+  default: false
+
+  
+# Environment Selection
+- name: Stages
+  type: object
+  default:
+  name: DEV
+      serviceConnection: NEW-IG-DEV01
+  name: TST
+      serviceConnection: NEW-IG-TST01
+  name: UAT
+      serviceConnection: NEW-IG-TST01
+  name: STG
+      serviceConnection: NEW-IG-STG01
+  name: PRD
+      serviceConnection: IG-PRD01
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+stages:
+- template: /DeploymentTemplates/PlatformDeployment/Stages/PlatformDeploymentEnvironmentStages.yml
+  parameters:
+    stages: ${{ parameters.Stages }}
+    stageFlags:
+      DEV: ${{ parameters.DEV }}
+      TST: ${{ parameters.TST }}
+      UAT: ${{ parameters.UAT }}
+      STG: ${{ parameters.STG }}
+      PRD: ${{ parameters.PRD }}    
+    jobsToRun:      ${{ parameters.jobsToRun }}
+    buildAgentPool: ${{ parameters.buildAgentPool }}
+    DeployGeneric: ${{ parameters.DeployGeneric }}
+    ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+    Services: ${{ parameters.Services }}
+    CustomDeployment: ${{ parameters.CustomDeployment }}
+    project: ${{ parameters.Project }}
+
+    

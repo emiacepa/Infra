@@ -1,0 +1,93 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+      "name": {
+          "value": "$(FrontDoorName)"
+      },
+      "Sku": {
+          "value": "$(FrontDoorSku)"
+      },
+      "deployProfile": {
+          "value": "$(FrontDoorDeployProfile)"
+      },
+      "wafPolicyName": {
+          "value": "$(FrontDoorWafPolicyName)"
+      },
+      "DefaultDomain": {
+          "value": "$(frontDoorDefaultDomain)"
+      },
+      "ExternalDomain": {
+          "value": "$(fullSitePath)"
+      },
+      "ExternalDomainSite": {
+          "value": "$(AfdExternalDomainSite)"
+      },
+      "keyVaultName": {
+          "value": "$(ApplicationSharedKeyVaultName)"
+      },
+      "estimateApiHost": {
+          "value": "$(EstimateAPIHost)"
+      },
+      "estimateApiHostSecondary": {
+          "value": "$(EstimateAPIReplicationHost)"
+      },
+      "globalConfigProxyHost": {
+          "value": "$(GlobalConfigProxyHost)"
+      },
+      "globalConfigProxyHostSecondary": {
+          "value": "$(GlobalConfigProxyReplicationHost)"
+      },
+      "guestApiHost": {
+          "value": "$(GuestAPIHost)"
+      },
+      "guestApiHostSecondary": {
+          "value": "$(GuestAPIReplicationHost)"
+      },
+      "guestUiHost": {
+          "value": "$(GuestUIHost)"
+      },
+      "guestUiHostSecondary": {
+          "value": "$(GuestUIReplicationHost)"
+      },
+      "httpConnectorApiHost": {
+          "value": "$(HttpConnectorApiHost)"
+      },
+      "httpConnectorApiHostSecondary": {
+          "value": "$(HttpConnectorApiReplicationHost)"
+      },
+      "insightApiHost": {
+          "value": "$(InsightsAPIHost)"
+      },
+      "insightApiHostSecondary": {
+          "value": "$(InsightsAPIReplicationHost)"
+      },
+      "insightUiHost": {
+          "value": "$(InsightsUIHost)"
+      },
+      "insightUiHostSecondary": {
+          "value": "$(InsightsUIReplicationHost)"
+      },
+      "integrationApiHost": {
+          "value": "$(IntegrationAPIHost)"
+      },
+      "integrationApiHostSecondary": {
+          "value": "$(IntegrationAPIReplicationHost)"
+      },
+      "motorProxyHost": {
+          "value": "$(GatewayProxyHost)"
+      },
+      "motorProxyHostSecondary": {
+          "value": "$(GatewayProxyReplicationHost)"
+      },
+      "partyApiHost": {
+          "value": "$(PartyAPIHost)"
+      },
+      "partyApiHostSecondary": {
+          "value": "$(PartyAPIReplicationHost)"
+      },
+      "staticContentHost": {
+          "value": "$(GatewayStaticContent)"
+      }
+  }
+}

@@ -1,0 +1,106 @@
+name: $(Build.CronSchedule.DisplayName)
+appendCommitMessageToRunName: false
+
+trigger: none
+
+resources:
+  pipelines:
+  - pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+schedules:
+  # ALL Environment
+  - cron: "00 05 * * Mon-Fri"
+    displayName: Upscale DEV, TST, UAT
+    branches:
+      include:
+      - develop
+    always: true
+  - cron: "00 20 * * Mon-Fri"
+    displayName: Downscale DEV, TST, UAT
+    branches:
+      include:
+      - develop
+    always: true
+parameters:
+- name: Project
+  type: string
+  default: Product2
+  values:
+  - Product2
+
+- name: ScaleAction
+  type: string
+  default: Downscale
+  values:
+  - Upscale
+  - Downscale
+
+- name: DEV
+  type: boolean
+  default: false
+- name: TST
+  type: boolean
+  default: false
+- name: UAT
+  type: boolean
+  default: false
+- name: STG
+  type: boolean
+  default: false
+- name: PRD
+  type: boolean
+  default: false
+
+- name: Stages
+  type: object
+  default:
+  - name: DEV
+    serviceConnection: NEW-IG-DEV01
+  - name: TST
+    serviceConnection: NEW-IG-TST01
+  - name: UAT
+    serviceConnection: NEW-IG-TST01
+  - name: STG
+    serviceConnection: NEW-IG-STG01
+
+#__MaintenanceReplacement__
+- name: Services
+  type: object
+  default:
+  - name: ServiceF
+  - name: ServiceG
+  - name: ServiceH
+  - name: ServiceI
+  - name: ServiceJ
+#__MaintenanceReplacement__
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+
+stages:
+- template: /ProceduresTemplates/Scaling/Stages/ScalingStages.yml
+  parameters:
+    stages: ${{ parameters.Stages }}
+    buildAgentPool: ${{ parameters.buildAgentPool }}
+    project: ${{ parameters.Project }}
+    services: ${{ parameters.Services }}
+    ${{ if eq(variables['Build.Reason'], 'Schedule')}}:
+      stageFlags:
+        DEV: ${{ contains(variables['Build.CronSchedule.DisplayName'], 'DEV') }}
+        TST: ${{ contains(variables['Build.CronSchedule.DisplayName'], 'TST') }}
+        UAT: ${{ contains(variables['Build.CronSchedule.DisplayName'], 'UAT') }}
+        STG: ${{ contains(variables['Build.CronSchedule.DisplayName'], 'STG') }}
+        PRD: ${{ contains(variables['Build.CronSchedule.DisplayName'], 'PRD') }}
+      ScaleAction: ${{ iif(contains(variables['Build.CronSchedule.DisplayName'], 'Downscale'), 'Downscale', 'Upscale') }}
+    ${{ else }}:
+      stageFlags:
+        DEV: ${{ parameters.DEV }}
+        TST: ${{ parameters.TST }}
+        UAT: ${{ parameters.UAT }}
+        STG: ${{ parameters.STG }}
+        PRD: ${{ parameters.PRD }}
+      ScaleAction: ${{ parameters.ScaleAction }}

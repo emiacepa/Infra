@@ -1,0 +1,54 @@
+parameters:
+    displayName: ""
+    SubscriptionName: ""
+    ResourceGroupName: "$(ResourceGroupName)"
+    retryCount: 1
+    condition: ""
+
+steps:
+  task: AzurePowerShell@5
+      displayName: "${{ parameters.displayName }}"
+      condition: ${{ parameters.condition }}
+      retryCountOnTaskFailure: ${{ parameters.retryCount }}
+      inputs:
+          azureSubscription: "${{ parameters.SubscriptionName }}"
+          ScriptType: InlineScript
+          Inline: |
+            $ResourceGroupName = "${{ parameters.resourceGroupName }}"
+            $ProtectRg = "Yes"
+
+            $resourceGroup = Get-AzResourceGroup -Name $ResourceGroupName -ErrorAction Ignore
+
+            if ($null -eq $resourceGroup) {
+                Write-Warning "Resource group $ResourceGroupName not found"
+            }# if ($null -eq $resourceGroup) {
+            else {
+                Write-Information -InformationAction continue -MessageData "Resource group found: $ResourceGroupName"
+                $rgIsProtected = $false
+
+                $lock = Get-AzResourceLock -ResourceGroupName $ResourceGroupName -LockName ResourceDeletionProtection -ErrorAction SilentlyContinue
+
+                if ($null -ne $lock) {
+                    Write-Information -InformationAction continue -MessageData 'Resource group is protected'
+                    $rgIsProtected = $true
+                } else {
+                    Write-Information -InformationAction continue -MessageData 'Resource group is not protected'
+                }
+
+                if ($ProtectRg -eq 'No' -and $rgIsProtected -eq $true) {
+                    Write-Information -InformationAction continue -MessageData 'Removing resource group protection'
+                    Remove-AzResourceLock -LockId $lock.LockId -Force
+                    Write-Information -InformationAction continue -MessageData 'Resource group protection removed'
+                }
+
+                if ($ProtectRg -eq 'Yes' -and $rgIsProtected -eq $false) {
+                    Write-Information -InformationAction continue -MessageData 'Adding resource group protection rule'
+                    Protect-GgResourceGroup -Name $ResourceGroupName
+                    Write-Information -InformationAction continue -MessageData 'Resource group protection rule added'
+                }
+            }
+          FailOnStandardError: true
+          azurePowerShellVersion: LatestVersion
+          pwsh: true
+      continueOnError: true
+

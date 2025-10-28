@@ -1,0 +1,53 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- task: AzurePowerShell@5
+  displayName: "🛢️🔧 SQL Elastic DB: Update max size"
+  inputs:
+      azureSubscription: "${{ parameters.serviceConnection }}"
+      ScriptType: InlineScript
+      Inline: |
+        $databaseNames = "$(databaseNames)".Trim() -split ',' | ForEach-Object { $_.Trim() }
+
+        foreach ($databaseName in $databaseNames) {
+            $database = Get-AzSqlElasticPoolDatabase -DatabaseName $databaseName -ServerName "$(sqlServerName)" -ElasticPoolName "$(poolName)" -ResourceGroupName "$(DbResourceGroupName)" -ErrorAction SilentlyContinue
+
+            if ($null -ne $database) {
+                Write-Output ('##vso[task.setvariable variable=DBMAXSIZEBYTES;]{0}' -f $database.MaxSizeBytes)
+                Write-Host ('Current database {0} max size in bytes: {1}' -f $databaseName, $database.MaxSizeBytes)
+            }
+            else {
+                Write-Host "Database $databaseName not found"
+            }
+        }
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}

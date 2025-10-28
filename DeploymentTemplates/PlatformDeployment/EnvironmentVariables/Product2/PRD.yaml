@@ -1,0 +1,8 @@
+variables:
+#__MaintenanceReplacement__
+        ServiceH:   true
+        ServiceI:     true
+        ServiceJ:  true
+        Product2:                  true
+        ServiceG:          true
+#__MaintenanceReplacement__

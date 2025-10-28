@@ -1,0 +1,14 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddAppServicePlan: true
+  AddServiceBus: true
+  AddSqlDatabase: true
+  AddAppServiceAPI: false
+  AddStorageAccount: true
+  AddSecondaryStorageAccount: $(envAddSecondaryStorageAccount)
+  AddConsumptionFunctionService: false
+  AddAppFunctionService: true
+  AddAppServiceUI: true
+  AddSQLDatabaseToFailover: $(envAddSQLDatabaseToFailover)
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)
+  AddStorageAccountDefender: $(envAddStorageAccountDefender)

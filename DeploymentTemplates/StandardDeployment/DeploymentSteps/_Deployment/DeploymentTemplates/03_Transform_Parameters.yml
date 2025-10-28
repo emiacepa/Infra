@@ -1,0 +1,40 @@
+## This script is pre-deployment script but needs to be run first thin in the deployment job.
+parameters:
+- name: ParameterSourcePath
+  type: string
+  default: ""
+
+- name: serviceConnection
+  type: string
+  default: ""
+
+- name: retryCount
+  type: string
+  default: '1'
+
+steps:
+
+- task: BicepInstall@0
+  displayName: '🔧 Set up bicep'
+
+# - task: AzurePowerShell@5
+#   displayName: "🔧 Transform Bicep Parameter Files"
+#   retryCountOnTaskFailure: ${{ parameters.retryCount }}
+#   inputs:
+#       azureSubscription: "${{ parameters.serviceConnection }}"
+#       ScriptType: InlineScript
+#       Inline: |
+#         $ParameterSourcePath = "$(Build.SourcesDirectory)/ResourceTemplates/${{ parameters.ParameterSourcePath }}"
+#         Invoke-GgBicepParameterTransform -SourcePath $ParameterSourcePath -FilesToFind "*.bicepparam"
+#       azurePowerShellVersion: LatestVersion
+#       errorActionPreference: continue
+#       pwsh: true
+
+
+# - pwsh: |
+#      $ParameterSourcePath = "$(Build.SourcesDirectory)/ResourceTemplates"
+#      Invoke-GgArmParameterTransform -SourcePath $ParameterSourcePath -FilesToFind "parameters*.json"
+#   errorActionPreference: continue
+#   displayName: '🔧 Transform ARM Parameter Files'
+#   retryCountOnTaskFailure: ${{ parameters.retryCount }}
+#   condition: and(succeeded(), or(eq(variables['AddFrontDoor'],'true'), eq(variables['AddLogicAppEmailConnector'],'true'), eq(variables['AddLogicAppVirusScanBypass'],'true')))

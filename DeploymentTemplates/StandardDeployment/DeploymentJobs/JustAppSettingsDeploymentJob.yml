@@ -1,0 +1,45 @@
+parameters:
+name: service
+    type: string
+    
+name: project
+    type: string
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: jobsToRun
+    type: string
+
+jobs:
+deployment: Deployment
+    environment: ${{ parameters.environmentName }}
+    displayName: "App Settings Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"
+    condition: not(canceled())
+    variables:
+    group: "Service Variables ${{ parameters.service }} - YAML"
+    template: "/Services/${{ parameters.Project }}/${{ parameters.service }}/Variables.yml"
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          checkout: Self
+              fetchDepth: 1
+              fetchTags: false
+              
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/Deployment.yml
+              parameters:
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                retryCount:           2
+                # ParameterSourcePath:  ""
+              
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/DeploymentJustAppSitesStepsList.yml
+              parameters:
+                serviceConnection:  ${{ parameters.serviceConnection }}
+                deployOnlyAppSettings:  true

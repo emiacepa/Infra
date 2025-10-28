@@ -1,0 +1,140 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+  
+name: AutoScaleConditions
+    type: string
+    default: true
+
+name: deployOnlyAppSettings
+    type: boolean
+    default: false
+    
+name: deployOnlySecondaryServices
+    type: boolean
+    default: false
+
+steps:
+
+- ${{ if  ne(parameters.deployOnlySecondaryServices, true) }}:
+  ########### Primary region steps ########### 
+${{ if  ne(parameters.deployOnlyAppSettings, true) }}:
+  template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+      parameters:
+        displayName:        "⚡🌐 ${{ parameters.displayName }}"
+        resourceGroupName:  $(resourceGroupName)
+        retryCount:         ${{ parameters.retryCount }}
+        serviceConnection:  ${{ parameters.serviceConnection }}
+        resourceType:       Function
+        parametersFileName: ${{ parameters.parametersFileName }}
+        bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Function.bicep'
+        bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\Function\${{ parameters.parametersFileName }}.bicepparam'
+        condition:          ${{ parameters.condition }}
+
+  template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+      parameters:
+        displayName:        "⚡🧪 ${{ parameters.displayName }} Webtests"
+        resourceGroupName:  $(GenericResourceGroupName)
+        retryCount:         ${{ parameters.retryCount }}
+        serviceConnection:  ${{ parameters.serviceConnection }}
+        resourceType:       Function
+        parametersFileName: ${{ parameters.parametersFileName }}
+        bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\FunctionWebtests.bicep'
+        bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\FunctionWebtests\${{ parameters.parametersFileName }}.bicepparam'
+        condition:          ${{ parameters.condition }}, eq(variables['AppInsightsUniqueInstance'],'true') 
+
+
+task: AzurePowerShell@5
+    displayName:              "⚡⚙️ ${{ parameters.displayName }}: AppSettings"
+    condition:                and(succeeded(), ${{ parameters.condition }})
+    inputs:
+      azureSubscription:      ${{ parameters.serviceConnection }}  
+      ScriptType:             'FilePath'
+      ScriptPath:             '$(Build.SourcesDirectory)/ResourceTemplates/AppSites/Powershell/ConfigureAppSettings.ps1'
+      ScriptArguments:        -ResourceGroupName "$(resourceGroupName)" -SettingsSourcePath "$(Pipeline.Workspace)/GenericARM/SettingTemplates" -AppSettingsServiceType "${{ parameters.parametersFileName }}"
+      pwsh: true
+      azurePowerShellVersion: LatestVersion
+    retryCountOnTaskFailure:  ${{ parameters.retryCount }}
+
+${{ if  ne(parameters.deployOnlyAppSettings, true) }}:
+  template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+      parameters:
+        displayName:        "⚡💪 ${{ parameters.displayName }}: AutoScaleSettings"
+        resourceGroupName:  $(resourceGroupName)
+        retryCount:         ${{ parameters.retryCount }}
+        serviceConnection:  ${{ parameters.serviceConnection }}
+        resourceType:       AutoScaleSettings
+        parametersFileName: ${{ parameters.parametersFileName }}
+        bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\AutoScaleSettings.bicep'
+        bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\AutoScaleSettings\${{ parameters.parametersFileName }}.bicepparam'
+        condition:          ${{ parameters.AutoScaleConditions }}, ${{ parameters.condition }}
+
+########### Secondary region steps ###########
+- ${{ if  ne(parameters.deployOnlyAppSettings, true) }}:
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+    parameters:
+      displayName:        "⚡🌐 ${{ parameters.displayName }} Secondary"
+      resourceGroupName:  $(SecondaryResourceGroupName)
+      retryCount:         ${{ parameters.retryCount }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       Function
+      parametersFileName: ${{ parameters.parametersFileName }}
+      bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Function.bicep'
+      bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\Function\${{ parameters.parametersFileName }}_Secondary.bicepparam'
+      condition:          ${{ parameters.condition }}, eq(variables['AddAppSecondaryServices'],'true')
+
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+    parameters:
+      displayName:        "⚡🧪 ${{ parameters.displayName }} Webtests Secondary"
+      resourceGroupName:  $(secondaryGenericResourceGroupName)
+      retryCount:         ${{ parameters.retryCount }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       Function
+      parametersFileName: ${{ parameters.parametersFileName }}
+      bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\FunctionWebtests.bicep'
+      bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\FunctionWebtests\${{ parameters.parametersFileName }}_Secondary.bicepparam'
+      condition:          ${{ parameters.condition }}, eq(variables['AppInsightsUniqueInstance'],'true'), eq(variables['AddAppSecondaryServices'],'true')
+
+- task: AzurePowerShell@5
+  displayName:          "⚡⚙️ ${{ parameters.displayName }} Secondary: AppSettings"
+  condition:            and(succeeded(), ${{ parameters.condition }}, eq(variables['AddAppSecondaryServices'],'true'))
+  inputs:
+    azureSubscription:  ${{ parameters.serviceConnection }}  
+    ScriptType:         'FilePath'
+    ScriptPath:         '$(Build.SourcesDirectory)/ResourceTemplates/AppSites/Powershell/ConfigureAppSettings.ps1'
+    ScriptArguments:    -ResourceGroupName "$(SecondaryResourceGroupName)" -SettingsSourcePath "$(Pipeline.Workspace)/GenericARM/SettingTemplates" -AppSettingsServiceType "Secondary${{ parameters.parametersFileName }}"
+    pwsh: true
+    azurePowerShellVersion: LatestVersion
+  retryCountOnTaskFailure:  ${{ parameters.retryCount }}
+
+- ${{ if  ne(parameters.deployOnlyAppSettings, true) }}:
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/CustomizableBicepSteps.yml
+    parameters:
+      displayName:        "⚡💪 ${{ parameters.displayName }} Secondary: AutoScaleSettings"
+      resourceGroupName:  $(SecondaryResourceGroupName)
+      retryCount:         ${{ parameters.retryCount }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       AutoScaleSettings
+      parametersFileName: ${{ parameters.parametersFileName }}
+      bicepFilePath:      '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\AutoScaleSettings.bicep'
+      bicepParamFilePath: '$(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\Bicep\Parameters\AutoScaleSettings\${{ parameters.parametersFileName }}_Secondary.bicepparam'
+      condition:          ${{ parameters.AutoScaleConditions }}, ${{ parameters.condition }}, eq(variables['AddAppSecondaryServices'],'true')
+
+
+

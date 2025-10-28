@@ -1,0 +1,425 @@
+parameters:
+name: serviceConnection
+    type: string
+
+steps:
+download: none
+
+template: /ResourceTemplates/OpInsightWorkspace/OpInsightWorkspaceSteps.yml
+    parameters:
+      displayName: "Log Analytics Workspace: $(LogAnalyticsWorkspaceName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "OpInsightWorkspace"
+      parametersFileName: "OpInsightWorkspace"
+      condition: eq(variables['AddLogAnalyticsWorkspace'],'true')
+
+template: /ResourceTemplates/AppInsights/AppInsightsSteps.yml
+    parameters:
+      displayName: "AppInsights: $(AppInsightsName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppInsights"
+      parametersFileName: "AppInsights"
+      condition: eq(variables['AddLogAnalyticsWorkspace'],'true')
+
+template: /ResourceTemplates/StorageAccount/StorageAccountSteps.yml
+    parameters:
+      displayName: "Storage Account: $(azureStorageName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "StorageAccount"
+      parametersFileName: "StorageAccount"
+      condition: eq(variables['AddStorageAccount'],'true')
+
+template: /ResourceTemplates/StorageAccountDefender/StorageAccountDefenderSteps.yml
+    parameters:
+      displayName: "🛡️Storage Account Defender: $(azureStorageName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "StorageAccountDefender"
+      parametersFileName: "StorageAccountDefender"
+      condition: eq(variables['AddStorageAccountDefender'],'true')
+      retryCount: 2
+
+template: /ResourceTemplates/StorageAccountShare/StorageAccountShareSteps.yml
+    parameters:
+      displayName: "📁 Storage Account Share: $(fileShareName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "StorageAccountShare"
+      parametersFileName: "StorageAccountShare"
+      condition: eq(variables['AddStorageAccountShare'],'true')
+
+template: /ResourceTemplates/ContainerInstance/ContainerInstanceSteps.yml
+    parameters:
+      displayName: "🐳 Container Instance: $(containerInstanceName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "ContainerInstance"
+      parametersFileName: "ContainerInstance"
+      condition: eq(variables['AddContainerInstance'],'true')
+
+template: /ResourceTemplates/CacheForRedis/CacheForRedisSteps.yml
+    parameters:
+      displayName: "Cache for Redis:"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "CacheForRedis"
+      parametersFileName: "CacheForRedis"
+      condition: eq(variables['AddCacheForRedis'],'true')
+
+template: /ResourceTemplates/LogicApp/EmailConnectorSteps.yml
+    parameters:
+      displayName: "Logic App: Email Connector. $(AddLogicAppEmailConnector)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "LogicApp"
+      logicAppType: "EmailConnector"
+      parametersFileName: "parametersEmailConnector"
+      condition: eq(variables['AddLogicAppEmailConnector'],'true')
+
+template: /ResourceTemplates/LogicApp/VirusScanBypassSteps.yml
+    parameters:
+      displayName: "Logic App: Virus Scan Bypass. $(AddLogicAppVirusScanBypass)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "LogicApp"
+      logicAppType: "VirusScanBypass"
+      parametersFileNames:
+      "parametersVirusScanBypass"
+      "parametersVirusScanBypassEstimate"
+      "parametersVirusScanBypassOrder"
+      condition: eq(variables['AddLogicAppVirusScanBypass'],'true')
+
+template: /ResourceTemplates/FrontDoorProfile/FrontDoorProfileSteps.yml
+    parameters:
+      displayName: "🚪 Front Door: $(afdProfileName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "FrontDoorProfile"
+      parametersFileName: "FrontDoorProfile"
+      condition: eq(variables['AddFrontDoorProfile'],'true')
+
+template: /ResourceTemplates/FrontDoorEndpoint/FrontDoorEndpointSteps.yml
+    parameters:
+      displayName: "🚪Front Door Endpoint: $(afdEndpointName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "FrontDoorEndpoint"
+      parametersFileName: "FrontDoorEndpoint"
+      condition: eq(variables['AddFrontDoorEndpoint'],'true')
+      continueOnError: true
+
+template: /ResourceTemplates/FrontDoor/FrontDoorSteps.yml
+    parameters:
+      displayName: "Front Door: $(FrontDoorName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "FrontDoor"
+      parametersFileName: "parametersFrontDoor"
+      condition: eq(variables['AddFrontDoor'],'true')
+
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName: "Automation Account: $(AAName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AutomationAccount"
+      parametersFileName: "AutomationAccount"
+      condition: eq(variables['AddAutomationAccount'],'true')
+
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName: "API Management Account: $(apimName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "APIManagement"
+      parametersFileName: "APIManagement"
+      condition: eq(variables['AddApiMangementAccount'],'true')
+
+template: /ResourceTemplates/SearchServices/SearchServicesSteps.yml
+    parameters:
+      displayName: "Search Services: $(searchServicesName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SearchServices"
+      parametersFileName: "SearchServices"
+      condition: eq(variables['AddSearchServices'],'true')
+
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName: "🪐 CosmosDB: $(CosmosDBName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "CosmosDB"
+      parametersFileName: "CosmosDB"
+      condition: eq(variables['AddCosmosDB'],'true')
+      retryCount: 2
+
+template: /ResourceTemplates/SQLServer/SQLServerSteps.yml
+    parameters:
+      displayName: "SQL Server: $(sqlServerName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLServer"
+      parametersFileName: "SQLServer"
+      condition: eq(variables['AddSqlServer'],'true')
+
+template: /ResourceTemplates/SQLServer/SQLReportingServerSteps.yml
+    parameters:
+      displayName: "Primary SQL Reporting Server: $(stdReportingSqlServerName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLServer"
+      parametersFileName: "SQLReportingServer"
+      resourceGroupName: "$(resourceGroupName)"
+      condition: eq(variables['AddSqlReportingServer'],'true')
+
+template: /ResourceTemplates/SQLServer/SecondarySQLReportingServerSteps.yml
+    parameters:
+      displayName: "Secondary SQL Reporting Server: $(stdSecondaryReportingSqlServerName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLServer"
+      parametersFileName: "SQLReportingServer_secondary"
+      resourceGroupName: "$(replicationResourceGroupName)"
+      condition: eq(variables['AddSecondarySqlReportingServer'],'true')
+
+template: /ResourceTemplates/SQLServer/SQLServerReplicationSteps.yml
+    parameters:
+      displayName: "SQL Replication Server: $(sqlServerReplicationName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLServer"
+      parametersFileName: "SQLServerReplication"
+      condition: eq(variables['AddSqlReplicationServer'],'true')
+
+template: /ResourceTemplates/SQLServerFailoverGroup/SQLServerFailoverGroupSteps.yml
+    parameters:
+      displayName: "🗄️🔄 SQL Failover Group: $(failoverGroupName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLServerFailoverGroup"
+      parametersFileName: "SQLServerFailoverGroup"
+      condition: eq(variables['AddSqlFailoverGroup'],'true')
+
+template: /ResourceTemplates/SQLElasticPool/SQLElasticPoolSteps.yml
+    parameters:
+      displayName: "💠 SQL Elastic Pool: $(sqlServerName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLElasticPool"
+      parametersFileName: "SQLElasticPool"
+      condition: eq(variables['AddSqlElasticPool'],'true')
+
+template: /ResourceTemplates/SQLElasticPool/SQLElasticPoolReplicationSteps.yml
+    parameters:
+      displayName: "💠 SQL Replication Elastic Pool: $(sqlServerReplicationName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLElasticPool"
+      parametersFileName: "SQLElasticPoolReplication"
+      condition: eq(variables['AddSqlReplicationServer'],'true'), eq(variables['AddSqlElasticPool'],'true')
+
+template: /ResourceTemplates/SQLDatabase/SQLDatabaseSteps.yml
+    parameters:
+      displayName: "🛢️ SQL DB: $(databaseNames)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLDatabase"
+      parametersFileName: "SQLDatabase"
+      condition: eq(variables['AddSqlDatabase'],'true')
+
+template: /ResourceTemplates/SQLElasticDatabase/SQLElasticDatabaseSteps.yml
+    parameters:
+      displayName: "🛢️ SQL Elastic DB: $(databaseNames)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLElasticDatabase"
+      parametersFileName: "SQLElasticDatabase"
+      condition: eq(variables['AddSqlElasticDatabase'],'true')
+
+template: /ResourceTemplates/SQLDatabaseFailoverGroup/SQLDatabaseFailoverGroupSteps.yml
+    parameters:
+      displayName: "🛢️🔄 SQL DB Failover Group: "
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SQLDatabaseFailoverGroup"
+      parametersFileName: "SQLDatabaseFailoverGroup"
+      condition: eq(variables['AddSQLDatabaseToFailover'],'true'), or(eq(variables['AddSqlElasticDatabase'],'true'), eq(variables['AddSqlDatabase'],'true'))
+
+template: /ResourceTemplates/ServiceBus/ServiceBusSteps.yml
+    parameters:
+      displayName: "📬 Service Bus: $(serviceBusName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "ServiceBus"
+      parametersFileName: "ServiceBus"
+      condition: eq(variables['AddServiceBus'],'true')
+
+template: /ResourceTemplates/ServiceBus/ServiceBusSteps.yml
+    parameters:
+      displayName: "📬 Service Bus Replication: $(replicationServiceBus)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "ServiceBus"
+      parametersFileName: "ServiceBusReplication"
+      condition: eq(variables['AddServiceBusReplication'],'true')
+
+template: /ResourceTemplates/ServiceBus/ServiceBusSteps.yml
+    parameters:
+      displayName: "📬 Service Bus Virus Scan: $(sbVirusScanName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "ServiceBus"
+      parametersFileName: "ServiceBusVirusScan"
+      condition: eq(variables['AddServiceBusVirus'],'true')
+
+template: /ResourceTemplates/Batch/BatchSteps.yml
+    parameters:
+      displayName: "🎰 Batch Account: $(BatchAccountName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "Batch"
+      parametersFileName: "Batch"
+      condition: eq(variables['AddBatchAccount'],'true')
+
+template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+    parameters:
+      displayName: "App Service Plan (Web)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppServicePlan"
+      parametersFileName: "Web"
+      condition: eq(variables['AddAppServicePlan'],'true')
+
+template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+    parameters:
+      displayName: "App Service Plan (Aux)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppServicePlan"
+      parametersFileName: "Auxiliary"
+      condition: or(eq(variables['AddFileUploadService'],'true'), eq(variables['AddAppServiceWebJob'],'true'))
+
+template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+    parameters:
+      displayName: "App Service Plan (Consumption)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppServicePlan"
+      parametersFileName: "Consumption"
+      condition: or(eq(variables['AddThumbnailService'],'true'), eq(variables['AddCommsService'],'true'), eq(variables['AddConsumptionFunctionService'],'true'))
+
+template: /ResourceTemplates/AppServicePlan/AppServicePlanSteps.yml
+    parameters:
+      displayName: "App Service Plan (Proxy)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppServicePlan"
+      parametersFileName: "Proxy"
+      condition: or(eq(variables['AddProxyService'],'true'), eq(variables['AddBffService'],'true'))
+
+template: /ResourceTemplates/AppSites/TransformAppSettings.yml
+    parameters:
+      serviceConnection: ${{ parameters.serviceConnection }}
+      condition: or(eq(variables['AddAppServiceUI'], 'true'),
+        eq(variables['BmpAppServices'], 'true'),
+        eq(variables['AddAppServiceAPI'], 'true'),
+        eq(variables['AddAppServiceWebJob'], 'true'),
+        eq(variables['AddProxyService'], 'true'),
+        eq(variables['AddCommsService'], 'true'),
+        eq(variables['AddConsumptionFunctionService'], 'true'),
+        eq(variables['AddBffService'], 'true'),
+        eq(variables['AddAppFunctionService'], 'true'),
+        eq(variables['AddThumbnailService'], 'true'))
+
+template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+    parameters:
+      displayName: "UI App Service"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "UI"
+      condition: eq(variables['AddAppServiceUI'],'true')
+
+template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+    parameters:
+      displayName: "BMP-UI App Service "
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "BMP-UI"
+      condition: eq(variables['AddAppServiceUI'],'true'), eq(variables['BmpAppServices'],'true')
+
+template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+    parameters:
+      displayName: "API App Service"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "API"
+      condition: eq(variables['AddAppServiceAPI'],'true')
+
+template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+    parameters:
+      displayName: "Job App Service"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "Job"
+      condition: eq(variables['AddAppServiceWebJob'],'true')
+
+template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+    parameters:
+      displayName: "Proxy App Service"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "Proxy"
+      condition: eq(variables['AddProxyService'],'true')
+
+template: /ResourceTemplates/AppSites/FunctionSteps.yml
+    parameters:
+      displayName: "Function App"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "Functions"
+      condition: eq(variables['AddAppFunctionService'],'true')
+
+template: /ResourceTemplates/AppSites/FunctionSteps.yml
+    parameters:
+      displayName: "Consumption Function App"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "ConsumptionFunctions"
+      condition: eq(variables['AddConsumptionFunctionService'],'true')
+      AutoScaleConditions: false
+
+template: /ResourceTemplates/AppSites/FunctionSteps.yml
+    parameters:
+      displayName: "Bff Function App"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "Bff"
+      condition: eq(variables['AddBffService'],'true')
+
+template: /ResourceTemplates/AppSites/FunctionSteps.yml
+    parameters:
+      displayName: "Thumbnail Function App"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "Thumbnail"
+      condition: eq(variables['AddThumbnailService'],'true')
+      AutoScaleConditions: false
+
+template: /ResourceTemplates/AppSites/FunctionSteps.yml
+    parameters:
+      displayName: "RulesEngine Function App"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "AppSites"
+      parametersFileName: "RulesEngine"
+      condition: eq(variables['AddRulesEngineService'],'true')
+
+template: /ResourceTemplates/SignalR/SignalRSteps.yml
+    parameters:
+      displayName: "📡 SignalR: $(SignalRName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "SignalR"
+      parametersFileName: "SignalR"
+      condition: eq(variables['AddSignalR'],'true')
+      retryCount: 2
+
+template: /ResourceTemplates/EventGrid/EventGridSteps.yml
+    parameters:
+      displayName: "📤 Event Grid: $(eventGridTopicName)"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "EventGrid"
+      parametersFileName: "SystemTopics"
+      condition: eq(variables['AddSystemTopicsEventGrid'],'true')
+
+template: /ResourceTemplates/EventGrid/EventGridSteps.yml
+    parameters:
+      displayName: "📤 Event Grid: Thumbnail"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "EventGrid"
+      parametersFileName: "Thumbnail"
+      condition: eq(variables['AddThumbnailEventGrid'],'true')
+
+template: /ResourceTemplates/EventGrid/EventGridSteps.yml
+    parameters:
+      displayName: "📤 Event Grid: Custom"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "EventGrid"
+      parametersFileName: "CustomTopics"
+      condition: eq(variables['AddCustomEventGrid'],'true')
+
+template: /ResourceTemplates/CognitiveService/CognitiveServiceSteps.yml
+    parameters:
+      displayName: "🧠 Cognitive Service: Form Recognizer"
+      serviceConnection: ${{ parameters.serviceConnection }}
+      resourceType: "CognitiveService"
+      parametersFileName: "FormRecognizer"
+      condition: eq(variables['AddRecognizerService'],'true')

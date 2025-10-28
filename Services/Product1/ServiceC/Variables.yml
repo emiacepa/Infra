@@ -1,0 +1,10 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddSqlElasticDatabase: true
+  AddAppFunctionService: true
+  AddServiceBus: true
+  AddAppServicePlan: true
+  AddBffService: true
+  AddStorageAccount: true
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)
+  AddSQLDatabaseToFailover:  $(envAddSQLDatabaseToFailover)

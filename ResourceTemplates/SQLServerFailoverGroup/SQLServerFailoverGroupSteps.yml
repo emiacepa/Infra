@@ -1,0 +1,45 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+# - template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+#   parameters:
+#     displayName:        ${{ parameters.displayName }}
+#     serviceConnection:  ${{ parameters.serviceConnection }}
+#     resourceType:       ${{ parameters.resourceType }}
+#     parametersFileName: ${{ parameters.parametersFileName }}
+#     condition:          ${{ parameters.condition }}
+
+- task: AzurePowerShell@5
+  displayName: ${{ parameters.displayName }}
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    ScriptType: InlineScript
+    Inline: |
+      if (New-GgSqlDatabaseFailoverGroup -FailoverGroupName $(failoverGroupName) -MainResourceGroupName $(dbResourceGroupName) -MainSqlServer $(sqlServerName) -ReplicationResourceGroupName $(replicationResourceGroupName) -ReplicationSqlServer $(sqlServerReplicationName)) {
+          Write-Host "Failover group successfully added"
+      }
+      else {
+          Write-Error "Failed to add SQL failover group."    
+      }
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})

@@ -1,0 +1,111 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: Project
+    type: string
+    default: Product2
+    values:
+      - Product2
+
+  - name: DeprovisionPrimaryRegion
+    displayName: Deprovision Primary Region
+    type: boolean
+    default: true
+
+  - name: DeprovisionSecondaryRegion
+    displayName: Deprovision Secondary Region
+    type: boolean
+    default: true
+
+  - name: BackupSQLDatabases
+    displayName: Backup SQL Databases
+    type: string
+    default: "Yes"
+    values:
+      - "Yes"
+      - "No"
+
+  - name: BackupSQLDatabasesSecondary
+    displayName: Backup SQL Secondary Databases
+    type: string
+    default: "No"
+    values:
+      - "Yes"
+      - "No"
+
+  - name: ResourceRetentionList
+    displayName: Resources to retain
+    type: string
+    default: '"Microsoft.DocumentDB/databaseAccounts","Microsoft.KeyVault/vaults", "Microsoft.Storage/storageAccounts", "Microsoft.ServiceBus/Namespaces", "Microsoft.Sql/servers", "Microsoft.Sql/servers/elasticpools", "Microsoft.Sql/servers/databases", "microsoft.web/certificates", "Microsoft.Network/frontdoors", "Microsoft.SaaS/resources", "Microsoft.Web/staticSites", "Microsoft.Network/frontdoorWebApplicationFirewallPolicies", "Microsoft.CognitiveServices/accounts", "Microsoft.Logic/workflows"'
+
+  - name: ResourceRetentionListSecondary
+    displayName: Resources to retain in secondary region
+    type: string
+    default: '"Microsoft.DocumentDB/databaseAccounts","Microsoft.KeyVault/vaults", "Microsoft.Storage/storageAccounts", "Microsoft.ServiceBus/Namespaces", "microsoft.web/certificates", "Microsoft.Network/frontdoors", "Microsoft.SaaS/resources", "Microsoft.Web/staticSites", "Microsoft.Network/frontdoorWebApplicationFirewallPolicies", "Microsoft.CognitiveServices/accounts", "CONSUMPTION", "Microsoft.Logic/workflows"'
+
+  - name: DEV
+    type: boolean
+    default: false
+  - name: TST
+    type: boolean
+    default: false
+  - name: UAT
+    type: boolean
+    default: false
+  - name: STG
+    type: boolean
+    default: false
+  - name: PRD
+    type: boolean
+    default: false
+
+  #__MaintenanceReplacement__
+  - name: Services
+    type: object
+    default:
+      - name: ServiceF
+      - name: ServiceG
+      - name: ServiceH
+      - name: ServiceI
+      - name: ServiceJ
+  #__MaintenanceReplacement__
+
+  # Environment Selection
+  - name: Stages
+    type: object
+    default:
+      - name: DEV
+        serviceConnection: NEW-IG-DEV01
+      - name: TST
+        serviceConnection: NEW-IG-TST01
+      - name: UAT
+        serviceConnection: NEW-IG-TST01
+      - name: STG
+        serviceConnection: NEW-IG-STG01
+      - name: PRD
+        serviceConnection: IG-PRD01
+
+  - name: buildAgentPool
+    type: string
+    default: WEUP-VSTSB
+
+stages:
+  - template: /ProceduresTemplates/DeprovisionResources/Stages/DeprovisionEnvironmentStages.yml
+    parameters:
+      stages: ${{ parameters.Stages }}
+      stageFlags:
+        DEV: ${{ parameters.DEV }}
+        TST: ${{ parameters.TST }}
+        UAT: ${{ parameters.UAT }}
+        STG: ${{ parameters.STG }}
+        PRD: ${{ parameters.PRD }}
+      buildAgentPool: ${{ parameters.buildAgentPool }}
+      Services: ${{ parameters.Services }}
+      project: ${{ parameters.project }}
+      ResourceRetentionList: ${{ parameters.ResourceRetentionList }}
+      ResourceRetentionListSecondary: ${{ parameters.ResourceRetentionListSecondary }}
+      BackupSQLDatabases: ${{ parameters.BackupSQLDatabases }}
+      BackupSQLDatabasesSecondary: ${{ parameters.BackupSQLDatabasesSecondary }}
+      DeprovisionPrimaryRegion: ${{ parameters.DeprovisionPrimaryRegion }}
+      DeprovisionSecondaryRegion: ${{ parameters.DeprovisionSecondaryRegion }}

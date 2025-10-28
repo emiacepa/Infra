@@ -1,0 +1,71 @@
+parameters:
+name: Services
+    type: object
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: ResourceRetentionList
+    type: string
+
+name: ResourceRetentionListSecondary
+    type: string
+    
+name: DeprovisionPrimaryRegion
+    type: boolean
+
+name: DeprovisionSecondaryRegion
+    type: boolean
+    
+name: BackupSQLDatabases
+    type: string
+
+name: BackupSQLDatabasesSecondary
+    type: string
+
+jobs:
+${{ each Service in parameters.Services }}:
+  deployment: ${{ replace(replace(Service.name,' ',''),'-','_') }}_Deprovision
+      environment: ${{ parameters.environmentName }}
+      displayName: "${{ Service.name }}: Deprovision Azure Resources"
+      condition: not(canceled())  
+      variables: 
+    group: "Service Variables ${{ Service.name }} - YAML"
+      workspace:
+        clean: all
+      timeoutInMinutes: 120
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+            download: none
+
+            pwsh: |
+                  # Get all pipeline variables
+                  $variables = Get-ChildItem Env:
+
+                  # Display the variables
+                  foreach ($variable in $variables) {
+                      Write-Host "$($variable.Name) = $($variable.Value)"
+                  }
+                errorActionPreference: continue
+                displayName: "🖥️ Info Display"
+
+            template: /ProceduresTemplates/DeprovisionResources/Steps/DeprovisionResourcesSteps.yml
+                parameters: 
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  resourceGroupName: $(resourceGroupName)
+                  condition:  and(eq( ${{ parameters.DeprovisionPrimaryRegion }}, True), eq(variables['${{ Service.name }}'], True))
+                  ResourceRetentionList: ${{ parameters.ResourceRetentionList }}
+                  BackupSQLDatabases: ${{ parameters.BackupSQLDatabases }}                  
+
+            template: /ProceduresTemplates/DeprovisionResources/Steps/DeprovisionResourcesSteps.yml
+                parameters: 
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  resourceGroupName: $(SecondaryResourceGroupName)
+                  condition:  and(eq( ${{ parameters.DeprovisionSecondaryRegion }}, True), eq(variables['${{ Service.name }}'], True))
+                  ResourceRetentionList: ${{ parameters.ResourceRetentionListSecondary }}
+                  BackupSQLDatabases: ${{ parameters.BackupSQLDatabasesSecondary }}

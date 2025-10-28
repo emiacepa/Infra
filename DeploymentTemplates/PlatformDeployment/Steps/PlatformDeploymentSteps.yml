@@ -1,0 +1,134 @@
+parameters:
+name: Services
+    type: object
+
+name: DeployGeneric
+    type: boolean
+
+name: ServicesWaitFirst
+    type: object
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: jobsToRun
+    type: string
+
+name: buildAgentPool
+    type: string
+
+name: project
+    type: string
+
+name: CustomDeployment
+    type: string
+
+name: CustomDeploymentVariables
+    type: object
+    default: []
+
+
+steps:
+download: none
+
+  #This section is to deploy those service the other depend on first
+${{ each Service in parameters.ServicesWaitFirst }}:
+  task: TriggerBuild@4
+      displayName: "Trigger ${{ Service.name }} ${{ parameters.environmentName }} Release"
+      condition: and(not(canceled()), eq(variables['${{ Service.name }}'], true), ${{ eq(parameters.DeployGeneric, true) }})
+      inputs:
+        definitionIsInCurrentTeamProject: true
+        buildDefinition: "${{ Service.name }}"
+        queueBuildForUserThatTriggeredBuild: true
+        ignoreSslCertificateErrors: false
+        useSameSourceVersion: false
+        useCustomSourceVersion: false
+        useSameBranch: true
+        waitForQueuedBuildsToFinish: false
+        storeInEnvironmentVariable: true
+        authenticationMethod: "OAuth Token"
+        password: "$(System.AccessToken)"
+        enableBuildInQueueCondition: false
+        dependentOnSuccessfulBuildCondition: false
+        dependentOnFailedBuildCondition: false
+        checkbuildsoncurrentbranch: false
+        failTaskIfConditionsAreNotFulfilled: false
+        templateParameters: "Project: ${{ parameters.project }}, CustomDeployment: ${{ parameters.CustomDeployment }}, jobsToRun: ${{ parameters.jobsToRun }}, Service: ${{ Service.name }}, ${{ parameters.environmentName }}: true, buildAgentPool: ${{ parameters.buildAgentPool }}, deploymentVariables: ${{ replace( convertToJson(parameters.CustomDeploymentVariables), '\n', '') }}"
+      env:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  task: WaitForBuildToFinish@3
+      displayName: "Wait for completion of all builds"
+      condition: and(eq(variables['${{ Service.name }}'], true), ${{ eq(parameters.DeployGeneric, true) }})
+      continueOnError: true
+      inputs:
+        definitionIsInCurrentTeamProject: true
+        ignoreSslCertificateErrors: false
+        waitForQueuedBuildsToFinishRefreshTime: "60"
+        failTaskIfBuildsNotSuccessful: false
+        cancelBuildsIfAnyFails: false
+        treatPartiallySucceededBuildAsSuccessful: true
+        downloadBuildArtifacts: false
+        clearVariable: false
+        authenticationMethod: "OAuth Token"
+        password: "$(System.AccessToken)"
+      env:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  #This section is to deploy the rest of the services
+${{ each Service in parameters.Services }}:
+  task: TriggerBuild@4
+      displayName: "Trigger ${{ Service.name }} ${{ parameters.environmentName }} Release"
+      condition: and(not(canceled()), eq(variables['${{ Service.name }}'], true))
+      inputs:
+        definitionIsInCurrentTeamProject: true
+        buildDefinition: "${{ Service.name }}"
+        queueBuildForUserThatTriggeredBuild: true
+        ignoreSslCertificateErrors: false
+        useSameSourceVersion: false
+        useCustomSourceVersion: false
+        useSameBranch: true
+        waitForQueuedBuildsToFinish: false
+        storeInEnvironmentVariable: true
+        authenticationMethod: "OAuth Token"
+        password: "$(System.AccessToken)"
+        enableBuildInQueueCondition: false
+        dependentOnSuccessfulBuildCondition: false
+        dependentOnFailedBuildCondition: false
+        checkbuildsoncurrentbranch: false
+        failTaskIfConditionsAreNotFulfilled: false
+        templateParameters: "Project: ${{ parameters.project }}, CustomDeployment: ${{ parameters.CustomDeployment }}, jobsToRun: ${{ parameters.jobsToRun }}, Service: ${{ Service.name }}, ${{ parameters.environmentName }}: true, buildAgentPool: ${{ parameters.buildAgentPool }}, deploymentVariables: ${{ replace(convertToJson(parameters.CustomDeploymentVariables) , '\n', '') }}"
+      env:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+task: WaitForBuildToFinish@3
+    displayName: "Wait for completion of all builds"
+    continueOnError: true
+    inputs:
+      definitionIsInCurrentTeamProject: true
+      ignoreSslCertificateErrors: false
+      waitForQueuedBuildsToFinishRefreshTime: "60"
+      failTaskIfBuildsNotSuccessful: false
+      cancelBuildsIfAnyFails: false
+      treatPartiallySucceededBuildAsSuccessful: true
+      downloadBuildArtifacts: false
+      clearVariable: false
+      authenticationMethod: "OAuth Token"
+      password: "$(System.AccessToken)"
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+task: CancelBuildTask@3
+    displayName: "Cancel build if deployment is canceled"
+    condition: canceled()
+    inputs:
+      definitionIsInCurrentTeamProject: true
+      ignoreSslCertificateErrors: false
+      clearVariable: false
+      authenticationMethod: "OAuth Token"
+      password: "$(System.AccessToken)"
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

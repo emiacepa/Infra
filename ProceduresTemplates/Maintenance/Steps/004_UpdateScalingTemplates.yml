@@ -1,0 +1,37 @@
+parameters:
+
+- name: Project
+  type: string
+
+- name: ProjectFullName
+  type: string
+
+steps:
+pwsh: |
+      # Import maintenance module
+      $modulePath = '$(Build.SourcesDirectory)\ProceduresTemplates\Maintenance\Scripts\AzureDevopsRepoMaintenance.psm1'
+      Import-Module $modulePath -Force
+      
+      git checkout -b "maintenance/$(Build.BuildId)"
+
+      $yamlFilePath = "$(Build.SourcesDirectory)\ProceduresTemplates\Scaling\${{ parameters.ProjectFullName }}Scaling.yml"
+          
+      $Services = Get-ServicesFromFolder `
+                    -RepositoryPath '$(Build.SourcesDirectory)/Services' `
+                    -ParentFolder '${{ parameters.Project }}'
+       
+      $folderPath = "$(Build.SourcesDirectory)\ProceduresTemplates\Scaling\EnvironmentVariables\${{ parameters.Project }}"
+      $yamlFiles = Get-ChildItem -Path $folderPath -Filter "*.yaml" -Recurse
+      $yamlFiles += Get-ChildItem -Path $folderPath -Filter "*.yml" -Recurse
+      foreach ($file in $yamlFiles) {
+        Write-Host "##[section]Processing file: $($file.FullName)"
+        Update-EnvironmentVariablesYaml -Services $services -YamlFilePath $file.FullName -defaultValue "true"
+      }
+
+      Update-DeprovisionMainYaml -Services $Services -YamlFilePath $yamlFilePath
+              
+      Write-Host "Committing changes and pushing to $(Build.SourceBranch)"
+      git commit -m "MAINTENANCE: Update Scaling YAML files [skip ci]"
+      git push origin "maintenance/$(Build.BuildId)"
+    displayName: '${{ parameters.Project }}: Update Scaling yaml files'
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))

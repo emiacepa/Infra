@@ -1,0 +1,62 @@
+parameters:
+  SubscriptionName: ""
+  condition: ""
+  retryCount: 1
+
+steps:
+task: AzurePowerShell@5
+    displayName: 🔧🛢️🔑 Configure TDE Protector
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    condition: ${{ parameters.condition }}
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: "InlineScript"
+      Inline: |
+        . $(System.DefaultWorkingDirectory)/DeploymentTemplates/StandardDeployment/DeploymentSteps/_Postdeployment/PostDeploymentTemplates/Powershell/configureTDEHelpers.ps1
+
+        # Get key name from shared application key vault
+        Write-Host "Returning key name from shared application Key Vault"
+        $KeyName = Get-AzKeyVaultSecret -VaultName '$(ApplicationSharedKeyVaultName)' -Name 'TdeKeyName' -AsPlainText
+
+        # Get key from primary key vault
+        Write-Host "Returning key $KeyName from primary Key Vault"
+        $primaryKey = Get-AzKeyVaultKey -VaultName '$(tdeKeyVaultName)' -KeyName $KeyName -ErrorAction Stop
+
+        # Check Secondary Keyvault exists
+        Write-Host "##[section] Checking if replication Key Vault exists"
+        $hasSecondaryKeyVault = CheckKeyVault -sqlReplicationKeyvaultName '$(tdeKeyVaultNameSecondary)'
+
+        if ($hasSecondaryKeyVault -eq $true) {
+            Write-Host "Replicating and backing up $KeyName in secondary Key Vault"
+            $secondaryKey = Backup-GgKeyVaultKey -Name $KeyName `
+                -SourceVaultName '$(tdeKeyVaultName)' `
+                -DestinationVaultName '$(tdeKeyVaultNameSecondary)' `
+                -StorageAccountName '$(tdeAzureStorageName)'
+        }
+
+        Write-Host "Primary key name is $($primaryKey.Name) and is located at $($primaryKey.VaultName)"
+        Write-Host "Secondary key name is $($secondaryKey.Name) and is located at $($secondaryKey.VaultName)"
+
+        # Add TDE protector
+        Write-Host "##[section] Add TDE protector to $(sqlServerReplicationName)"
+        $hasSecondaryServer = CheckSqlServer -replicationResourceGroupName '$(replicationResourceGroupName)' `
+            -sqlServerReplicationName '$(sqlServerReplicationName)'
+
+        AssignKeysToSqlServers -hasSecondaryServer $hasSecondaryServer `
+            -replicationResourceGroupName '$(replicationResourceGroupName)' `
+            -sqlServerReplicationName '$(sqlServerReplicationName)' `
+            -resourceGroupName '$(resourceGroupName)' `
+            -sqlServerName '$(sqlServerName)' `
+            -hasSecondaryKeyVault $hasSecondaryKeyVault `
+            -primaryKey $primaryKey `
+            -secondaryKey $secondaryKey
+
+        Set-GgSqlTdeProtector -hasSecondaryServer $hasSecondaryServer `
+            -replicationResourceGroupName '$(replicationResourceGroupName)' `
+            -sqlServerReplicationName '$(sqlServerReplicationName)' `
+            -resourceGroupName '$(resourceGroupName)' `
+            -sqlServerName '$(sqlServerName)' `
+            -primaryKey $primaryKey `
+            -secondaryKey $secondaryKey
+      azurePowerShellVersion: "LatestVersion"
+      pwsh: true

@@ -1,0 +1,85 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+    
+name: deployOnlySecondaryServices
+    type: boolean
+    default: false
+
+steps:
+
+- ${{ if  ne(parameters.deployOnlySecondaryServices, true) }}:
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName:        💡 ${{ parameters.displayName }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       ${{ parameters.resourceType }}
+      parametersFileName: ${{ parameters.parametersFileName }}
+      retryCount:         ${{ parameters.retryCount }}
+      condition:          ${{ parameters.condition }}
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsSecondaryRegion.yml
+  parameters:
+    displayName:        💡 Secondary ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}_Secondary
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}, or(eq(variables['AddAppSecondaryServices'],'true'),eq(variables['AddSqlReplicationServer'],'true'))
+
+# - task: AzurePowerShell@5
+#   displayName: '💡🔑 AppInsights Keys: Create KeyVault secrets for AppInsights Keys'
+#   inputs:
+#     azureSubscription: '${{ parameters.serviceConnection }}'
+#     ScriptType: InlineScript
+#     Inline: |
+#       # Get the Application Insights resource
+#       $appInsights = Get-AzApplicationInsights -ResourceGroupName $(RESOURCEGROUPNAME) -Name $(APPINSIGHTSNAME)
+
+#       # Extract the Instrumentation Key and Connection String
+#       $instrumentationKey = $appInsights.InstrumentationKey
+#       $connectionString = $appInsights.ConnectionString
+
+#       Write-Host "##vso[task.setvariable variable=AppInsightsKey;]$instrumentationKey"
+#       Write-Host "##vso[task.setvariable variable=ApplicationInsightsConnectionString;]$connectionString"
+#     FailOnStandardError: true
+#     azurePowerShellVersion: LatestVersion
+#     pwsh: true
+#   condition: and(succeeded(), ${{ parameters.condition }})
+
+  
+# - task: AzurePowerShell@5
+#   displayName: '💡🔑 Secondary AppInsights Keys: Create KeyVault secrets for AppInsights Keys'
+#   inputs:
+#     azureSubscription: '${{ parameters.serviceConnection }}'
+#     ScriptType: InlineScript
+#     Inline: |
+#       # Get the Application Insights resource
+#       $appInsights = Get-AzApplicationInsights -ResourceGroupName $(SECONDARYRESOURCEGROUPNAME) -Name $(APPINSIGHTSNAMESECONDARY)
+
+#       # Extract the Instrumentation Key and Connection String
+#       $instrumentationKey = $appInsights.InstrumentationKey
+#       $connectionString = $appInsights.ConnectionString
+
+#       Write-Host "##vso[task.setvariable variable=AppInsightsSecondaryKey;]$instrumentationKey"
+#       Write-Host "##vso[task.setvariable variable=ApplicationInsightsSecondaryConnectionString;]$connectionString"
+#     FailOnStandardError: true
+#     azurePowerShellVersion: LatestVersion
+#     pwsh: true
+#   condition: and(succeeded(), eq(variables['AddAppSecondaryServices'],'true'), ${{ parameters.condition }} )

@@ -1,0 +1,64 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ☁️ ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsCustomRegion.yml
+  parameters:
+    displayName:        ☁️ Secondary ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    resourceGroupName:  $(replicationResourceGroupName)
+    parametersFileName: ${{ parameters.parametersFileName }}_Secondary
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}, eq(variables['AddSecondaryStorageAccount'],'true')
+
+
+# - task: AzurePowerShell@5
+#   displayName: '☁️🔑 Storage Account Keys: Create KeyVault secrets for Storage Account Keys'
+#   inputs:
+#     azureSubscription: '${{ parameters.serviceConnection }}'
+#     ScriptType: InlineScript
+#     Inline: |
+#       $StorageAccountKey = (Get-AzStorageAccountKey -ResourceGroupName "$(ResourceGroupName)" -Name "$(azureStorageName)") | Where-Object {$_.KeyName -eq "key1"}
+#       $StorageAccountAccessKey = (Get-AzStorageAccountKey -ResourceGroupName "$(ResourceGroupName)" -Name "$(azureStorageName)") | Where-Object {$_.KeyName -eq "key2"}
+
+#       Write-Host "##vso[task.setvariable variable=StorageAccountKey;]$StorageAccountKey"
+#       Write-Host "##vso[task.setvariable variable=StorageAccountAccessKey;]$StorageAccountAccessKey"
+
+#       # Set Keyvault Secret
+#       $armOutputsArray= @(
+#           [PSCustomObject]@{Name="StorageAccountKey"; Value="$($StorageAccountKey.value)"},
+#           [PSCustomObject]@{Name="StorageAccountAccessKey"; Value="$($StorageAccountAccessKey.value)"}
+#       )      
+#       Set-GGKeyVaultSecretFromObject -armOutputs $armOutputsArray -keyVaultName "$(APPLICATIONAZUREKEYVAULTNAME)" -ResouceGroup "$(RESOURCEGROUPNAME)"
+#     FailOnStandardError: true
+#     azurePowerShellVersion: LatestVersion
+#     pwsh: true
+#   condition: and(succeeded(), ${{ parameters.condition }})

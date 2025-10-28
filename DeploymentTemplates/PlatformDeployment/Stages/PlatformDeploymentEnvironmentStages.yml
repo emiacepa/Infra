@@ -1,0 +1,65 @@
+parameters:
+name: stages
+    type: object
+    default: []
+
+name: DeployGeneric
+    type: boolean
+
+name: stageFlags
+    type: object
+
+name: buildAgentPool
+    type: string
+
+name: ServicesWaitFirst
+    type: object
+name: Services
+    type: object
+
+name: jobsToRun
+    type: string
+
+name: project
+    type: string
+
+name: CustomDeployment
+    type: string
+
+name: CustomDeploymentVariables
+    type: object
+    default: []
+
+stages:
+- ${{ each stage in parameters.stages }}:
+stage: ${{ stage.name }}
+    displayName: '${{ stage.name }}'
+    dependsOn: []
+    ${{ each flag in parameters.stageFlags }}:
+      ${{ if  and(eq(flag.value, true), eq(flag.key, stage.name )) }}:
+        condition: not(canceled())
+      ${{ elseif  and(eq(flag.value, false), eq(flag.key, stage.name )) }}:
+        condition: false
+    pool:
+      name: '${{ parameters.buildAgentPool }}'
+      demands: bicep
+    variables:
+  template: /DeploymentTemplates/PlatformDeployment/EnvironmentVariables/${{ parameters.project }}/${{ stage.name }}.yaml
+
+    jobs:
+
+    template: /DeploymentTemplates/PlatformDeployment/Jobs/PlatformDeploymentJob.yml
+        parameters:
+          DeploymentName: Deployment
+          dependsOn: []
+          extraCondition: not(canceled())
+          DeployGeneric: ${{ parameters.DeployGeneric }}
+          ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+          Services: ${{ parameters.Services }}
+          environmentName: ${{ stage.name }}
+          serviceConnection: ${{ stage.serviceConnection }}
+          jobsToRun: ${{ parameters.jobsToRun }}
+          buildAgentPool: ${{ parameters.buildAgentPool }}
+          project: ${{ parameters.project }}
+          CustomDeployment: ${{ parameters.CustomDeployment }}
+          CustomDeploymentVariables: ${{ parameters.CustomDeploymentVariables }}

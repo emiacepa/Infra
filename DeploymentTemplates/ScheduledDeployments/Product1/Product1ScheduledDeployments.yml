@@ -1,0 +1,174 @@
+name: Scheduled_Platform_Deployment_$(Build.CronSchedule.DisplayName)
+appendCommitMessageToRunName: false
+
+trigger: none
+
+schedules:
+  #DEV Environment
+cron: "00 05 * * Tue,Fri"
+    displayName: DEV
+    branches:
+      include:
+      develop
+    always: true
+
+  # STG Environment
+cron: "00 05 * * Wed"
+    displayName: STG
+    branches:
+      include:
+      develop
+    always: true
+
+  # # Example TRN Deployment for March 21st at 2:30 PM (This is to schedule deployments and needs to be deleted afterwards or it will be executed next year)
+  # - cron: "30 14 21 3 *"
+  #   displayName: TRN
+  #   branches:
+  #     include:
+  #     main
+
+parameters:
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+- name: envs
+  type: object
+  default:
+  name: DEV
+  name: STG
+  
+variables:
+- name: CustomDeployment
+  value: 'Default'
+
+stages:
+- ${{ each env in parameters.envs}}:
+  stage: Trigger_${{ env.name }}
+      displayName: "Trigger Platform ${{ env.name }}"
+      condition: and(eq(variables['Build.CronSchedule.DisplayName'], '${{ env.name }}'), eq(variables['Build.Reason'], 'Schedule'))
+      jobs:
+      deployment: ${{ env.name }}
+          environment: ${{ env.name }}
+          timeoutInMinutes: 120
+          displayName: "Trigger Platform Deployment ${{ env.name }}"
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                download: none
+                  # Week check for STG environment only and DR Tests
+                ${{ if eq(env.name, 'STG') }}:
+                  powershell: |
+                        # Calculate week number within the year
+                        $weekNumber = [System.Globalization.CultureInfo]::InvariantCulture.Calendar.GetWeekOfYear(
+                          (Get-Date), 
+                          [System.Globalization.CalendarWeekRule]::FirstDay, 
+                          [DayOfWeek]::Sunday)
+                        
+                        # If week number is odd, run the deployment
+                        $shouldRun = $weekNumber % 2 -eq 1 
+                      
+                        # Every 2 odd weeks we run a DR Test
+                        if (($weekNumber - 1) % 4 -eq 0){
+                          $customDeployment = 'Run Infra DR Test'    
+                          Write-Host "##vso[task.setvariable variable=CustomDeployment]$customDeployment"                  
+                        }
+                        
+                        # Output results for troubleshooting
+                        Write-Host "Week number: $weekNumber"
+                        Write-Host "Should run STG: $shouldRun"
+                        Write-Host "Deployment type: $customDeployment"
+                        
+                        # Set variable for subsequent steps
+                        Write-Host "##vso[task.setvariable variable=ShouldRunSTG]$shouldRun"
+                      displayName: 'Check if this is a deployment week'
+
+                  # Trigger build only if it's not STG or if it's STG and should run
+                task: TriggerBuild@4
+                    displayName: "Trigger Platform Deployment ${{ env.name }}"
+                    ${{ if eq(env.name, 'STG') }}:
+                      condition: and(succeeded(), eq(variables['ShouldRunSTG'], 'True'))
+                    ${{ else }}:
+                      condition: succeeded()
+                    inputs:
+                      definitionIsInCurrentTeamProject: true
+                      buildDefinition: "Infrastructure Platform Product1"
+                      queueBuildForUserThatTriggeredBuild: true
+                      ignoreSslCertificateErrors: false
+                      useSameSourceVersion: false
+                      useCustomSourceVersion: false
+                      useSameBranch: true
+                      waitForQueuedBuildsToFinish: false
+                      storeInEnvironmentVariable: true
+                      authenticationMethod: "OAuth Token"
+                      password: "$(System.AccessToken)"
+                      enableBuildInQueueCondition: false
+                      dependentOnSuccessfulBuildCondition: false
+                      dependentOnFailedBuildCondition: false
+                      checkbuildsoncurrentbranch: false
+                      failTaskIfConditionsAreNotFulfilled: false
+                      templateParameters: "Project: Product1 , DeployGeneric: true, jobsToRun: All, ${{ env.name }}: true, CustomDeployment: $(CustomDeployment)"
+                    env:
+                      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+#THIS SET UP IS FOR TESTING
+# stages:
+# - ${{ each env in parameters.envs}}:
+#   stage: Trigger_${{ env.name }}
+#       displayName: "Trigger Platform ${{ env.name }}"
+#       condition: true
+#       jobs:
+#       deployment: ${{ env.name }}
+#           environment: ${{ env.name }}
+#           timeoutInMinutes: 120
+#           displayName: "Trigger Platform Deployment ${{ env.name }}"
+#           strategy:
+#             runOnce:
+#               deploy:
+#                 steps:
+#                 download: none
+#                   # Week check for STG environment only
+#                 ${{ if eq(env.name, 'STG') }}:
+#                   powershell: |
+#                         $shouldRun = $true
+#                         $customDeployment = 'Default'
+                        
+#                         # Output results for troubleshooting
+#                         Write-Host "Week number: $weekNumber"
+#                         Write-Host "Should run: $shouldRun"
+#                         Write-Host "Deployment type: $customDeployment"
+                        
+#                         # Set variable for subsequent steps
+#                         Write-Host "##vso[task.setvariable variable=ShouldRunSTG]$shouldRun"                        
+#                         Write-Host "##vso[task.setvariable variable=CustomDeployment]$customDeployment"
+#                       displayName: 'Check if this is a deployment week'
+
+#                   # Trigger build only if it's not STG or if it's STG and should run
+#                 task: TriggerBuild@4
+#                     displayName: "Trigger Platform Deployment ${{ env.name }}"
+#                     ${{ if eq(env.name, 'STG') }}:
+#                       condition: and(succeeded(), eq(variables['ShouldRunSTG'], 'True'))
+#                     ${{ else }}:
+#                       condition: succeeded()
+#                     inputs:
+#                       definitionIsInCurrentTeamProject: true
+#                       buildDefinition: "Infrastructure Platform Product1"
+#                       queueBuildForUserThatTriggeredBuild: true
+#                       ignoreSslCertificateErrors: false
+#                       useSameSourceVersion: false
+#                       useCustomSourceVersion: false
+#                       useSameBranch: true
+#                       waitForQueuedBuildsToFinish: false
+#                       storeInEnvironmentVariable: true
+#                       authenticationMethod: "OAuth Token"
+#                       password: "$(System.AccessToken)"
+#                       enableBuildInQueueCondition: false
+#                       dependentOnSuccessfulBuildCondition: false
+#                       dependentOnFailedBuildCondition: false
+#                       checkbuildsoncurrentbranch: false
+#                       failTaskIfConditionsAreNotFulfilled: false
+#                       templateParameters: "Project: Product1 , DeployGeneric: true, jobsToRun: All, ${{ env.name }}: true, CustomDeployment: $(CustomDeployment)"
+#                     env:
+#                       SYSTEM_ACCESSTOKEN: $(System.AccessToken)

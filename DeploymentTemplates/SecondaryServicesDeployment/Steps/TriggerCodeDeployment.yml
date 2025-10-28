@@ -1,0 +1,89 @@
+parameters:
+  releaseName: ''
+  project: ''
+steps:
+- pwsh: |
+    $templateParameters = @{
+        webResourceGroup = $env:SecondaryResourceGroupName
+        AddAppServiceAPI = $env:AddAppServiceAPI
+        AddAppServiceAPI_Drools = $env:AddAppServiceAPI_Drools
+        AddAppServiceAPI_Bus = $env:AddAppServiceAPI_Bus
+        AddAppServiceUI = $env:AddAppServiceUI
+        AddAppFunctionService = $env:AddAppFunctionService
+        AddProxyService = $env:AddProxyService
+        AddBffService = $env:AddBffService
+        AddAppServiceWebJob = $env:AddAppServiceWebJob
+    }
+
+    # Create a new hashtable to store the updated values
+    $updatedParameters = @{}
+
+    # Check each parameter and assign 'false' if it doesn't exist or has no value
+    foreach ($key in $templateParameters.Keys) {
+        if (-not $templateParameters[$key]) {
+            $updatedParameters[$key] = $false
+        } else {
+            $updatedParameters[$key] = $templateParameters[$key]
+        }
+        Write-Host "##vso[task.setvariable variable=$key]$($updatedParameters[$key])"
+    }
+
+    # Replace the original hashtable with the updated one
+    $templateParameters = $updatedParameters
+  displayName: Set variables
+
+
+- task: TriggerBuild@4
+  condition: and(succeeded(), ne(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  inputs:
+    definitionIsInCurrentTeamProject: false
+    tfsServer: 'https://dev.azure.com/innovation-group'
+    teamProject: '${{ parameters.project }}'
+    buildDefinition: 'IG.Devops.Release-Secondary-Services'
+    queueBuildForUserThatTriggeredBuild: false
+    ignoreSslCertificateErrors: false
+    useSameSourceVersion: false
+    useCustomSourceVersion: false
+    useSameBranch: false
+    branchToUse: 'develop'
+    waitForQueuedBuildsToFinish: false
+    failTaskIfBuildsNotSuccessful: true
+    cancelBuildsIfAnyFails: false
+    treatPartiallySucceededBuildAsSuccessful: false
+    downloadBuildArtifacts: false
+    storeInEnvironmentVariable: false
+    templateParameters: 'TriggerBuildId: $(Build.BuildId), ReleaseName: ${{parameters.releaseName}}, AppName: $(AppName), AppIdentifier: $(AppIdentifier), environmentReleaseName:$(environmentDesc), Environment:$(environmentName), webResourceGroup: $(SecondaryResourceGroupName), AddAppServiceAPI: $(AddAppServiceAPI), AddAppServiceAPI_Bus: $(AddAppServiceAPI_Bus), AddAppServiceAPI_Drools: $(AddAppServiceAPI_Drools), AddAppServiceUI: $(AddAppServiceUI), AddAppFunctionService: $(AddAppFunctionService), AddProxyService: $(AddProxyService), AddBffService: $(AddBffService), AddAppServiceWebJob: $(AddAppServiceWebJob)'
+    authenticationMethod: 'OAuth Token'
+    password: '$(System.AccessToken)'
+    enableBuildInQueueCondition: false
+    dependentOnSuccessfulBuildCondition: false
+    dependentOnFailedBuildCondition: false
+    checkbuildsoncurrentbranch: false
+    failTaskIfConditionsAreNotFulfilled: false
+  env:
+    SYSTEM_ACCESSTOKEN:  $(System.AccessToken)
+
+- task: TriggerBuild@4
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  inputs:
+    definitionIsInCurrentTeamProject: false
+    tfsServer: 'https://dev.azure.com/innovation-group'
+    teamProject: '${{ parameters.project }}'
+    buildDefinition: 'IG.Devops.Release-Secondary-Services'
+    queueBuildForUserThatTriggeredBuild: false
+    ignoreSslCertificateErrors: false
+    useSameSourceVersion: false
+    useCustomSourceVersion: false
+    useSameBranch: true
+    waitForQueuedBuildsToFinish: false
+    storeInEnvironmentVariable: false
+    templateParameters: 'TriggerBuildId: $(Build.BuildId), ReleaseName: ${{parameters.releaseName}}, AppName: $(AppName), AppIdentifier: $(AppIdentifier), environmentReleaseName:$(environmentDesc), Environment:$(environmentName), webResourceGroup: $(SecondaryResourceGroupName), AddAppServiceAPI: $(AddAppServiceAPI), AddAppServiceAPI_Bus: $(AddAppServiceAPI_Bus), AddAppServiceAPI_Drools: $(AddAppServiceAPI_Drools), AddAppServiceUI: $(AddAppServiceUI), AddAppFunctionService: $(AddAppFunctionService), AddProxyService: $(AddProxyService), AddBffService: $(AddBffService), AddAppServiceWebJob: $(AddAppServiceWebJob)'
+    authenticationMethod: 'OAuth Token'
+    password: '$(System.AccessToken)'
+    enableBuildInQueueCondition: false
+    dependentOnSuccessfulBuildCondition: false
+    dependentOnFailedBuildCondition: false
+    checkbuildsoncurrentbranch: false
+    failTaskIfConditionsAreNotFulfilled: false
+  env:
+    SYSTEM_ACCESSTOKEN:  $(System.AccessToken)

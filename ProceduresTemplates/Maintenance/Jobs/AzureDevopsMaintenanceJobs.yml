@@ -1,0 +1,47 @@
+parameters:
+name: buildAgentPool
+    type: string
+    default: WEUP-VSTSB
+  
+name: cleanPipelines
+    type: boolean
+
+
+jobs:
+job: Repository_Maintenance
+    displayName: Infrastructure Repo Maintenance
+    steps:
+    checkout: self
+        fetchDepth: 1
+        fetchTags: false
+        persistCredentials: true
+        
+    template: /ProceduresTemplates/Maintenance/Steps/StepsList.yml
+        parameters:
+          Project: Product1
+          ProjectFullName: Product1
+          cleanPipelines: ${{ parameters.cleanPipelines }}
+          buildAgentPool:   ${{ parameters.buildAgentPool }} 
+
+    template: /ProceduresTemplates/Maintenance/Steps/StepsList.yml
+        parameters:
+          Project: Product2
+          ProjectFullName: Product2
+          cleanPipelines: ${{ parameters.cleanPipelines }}
+          buildAgentPool:   ${{ parameters.buildAgentPool }}
+
+    template: /ProceduresTemplates/Maintenance/Steps/004_UpdateScalingTemplates.yml
+        parameters:
+          Project: Product2
+          ProjectFullName: Product2
+
+    template: /ProceduresTemplates/Maintenance/Steps/StepsList.yml
+        parameters:
+          Project: 
+          ProjectFullName: 
+          cleanPipelines: ${{ parameters.cleanPipelines }}
+          buildAgentPool:   ${{ parameters.buildAgentPool }}   
+      
+    template: /ProceduresTemplates/Maintenance/Steps/CreatePR.yml
+
+        

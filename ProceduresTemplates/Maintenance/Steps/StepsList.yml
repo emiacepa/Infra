@@ -1,0 +1,41 @@
+parameters:
+name: Project
+    type: string
+
+name: ProjectFullName
+    type: string
+
+name: cleanPipelines
+    type: boolean
+
+name: buildAgentPool
+    type: string
+    default: WEUP-VSTSB
+
+steps:
+template: /ProceduresTemplates/Maintenance/Steps/001_UpdateServicesVariableFiles.yml
+    parameters:
+      Project: ${{ parameters.Project }}
+      ProjectFullName: ${{ parameters.ProjectFullName }}
+
+template: /ProceduresTemplates/Maintenance/Steps/002_UpdatePlatformDeployment.yml
+    parameters:
+      Project: ${{ parameters.Project }}
+      ProjectFullName: ${{ parameters.ProjectFullName }}
+
+template: /ProceduresTemplates/Maintenance/Steps/003_UpdateDeprovisionTemplates.yml
+    parameters:
+      Project: ${{ parameters.Project }}
+      ProjectFullName: ${{ parameters.ProjectFullName }}
+
+template: /ProceduresTemplates/Maintenance/Steps/004_UpdateProtectionTemplates.yml
+    parameters:
+      Project: ${{ parameters.Project }}
+      ProjectFullName: ${{ parameters.ProjectFullName }}
+
+template: /ProceduresTemplates/Maintenance/Steps/005_UpdatePipelines.yml
+    parameters:
+      Project: ${{ parameters.Project }}
+      ProjectFullName: ${{ parameters.ProjectFullName }}
+      buildAgentPool: ${{ parameters.buildAgentPool }}
+      condition: eq(${{ parameters.cleanPipelines }}, true )

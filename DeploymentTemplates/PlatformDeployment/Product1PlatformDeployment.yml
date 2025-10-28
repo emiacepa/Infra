@@ -1,0 +1,177 @@
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+parameters:
+
+- name: Project
+  type: string
+  default: Product1
+  values:
+  Product1
+    
+- name: DeployGeneric
+  displayName: Trigger Generic Stage first?
+  type: boolean
+  default: true
+    
+- name: jobsToRun
+  type: string
+  default: All
+  values:
+  'All'
+  'Pre-Deployment'
+  'Deployment'
+  'Post-Deployment'
+  'Exclude Pre-Deployment'
+  'Exclude Post-Deployment'
+
+- name: CustomDeployment
+  displayName: Custom Deployment (only AppSettings, only AppSites...)
+  type: string
+  default: Default
+  values:
+  Default
+  Fully custom. Check deploymentVariables param (bottom of the page)
+  Deploy just AppSettings
+  Deploy just AppSites
+  Deploy just Secondary Services
+  Run Infra DR Test
+    
+- name: CustomDeploymentVariables
+  displayName: Custom Deployment Variables(only AppSettings, only AppSites...)
+  type: object
+  default: 
+    AddSomeResource: false
+
+- name: DEV
+  type: boolean
+  default: false
+- name: DEVPOC
+  type: boolean
+  default: false
+- name: TST
+  type: boolean
+  default: false
+- name: UAT
+  type: boolean
+  default: false
+- name: STG
+  type: boolean
+  default: false
+- name: TRN
+  type: boolean
+  default: false
+- name: DEM
+  type: boolean
+  default: false
+- name: PRD
+  type: boolean
+  default: false
+
+#__MaintenanceReplacement__
+- name: Services
+  type: object
+  default: 
+  name: Audit
+  name: BMP Connector
+  name: BusinessClients
+  name: Chat Transcript Connector
+  name: Container Instance
+  name: DAT Connector
+  name: Document
+  name: ErrorManagement
+  name: Estimate
+  name: EventLog
+  name: FileCompressor
+  name: FileExtractor
+  name: Financial
+  name: FNOL
+  name: Global Config
+  name: Global Data
+  name: Guest
+  name: HTTP Connector
+  name: IBM Connector
+  name: Insight
+  name: Integration
+  name: Lookup
+  name: Motor
+  name: Notification
+  name: OCRConnector
+  name: Operational Outbound
+  name: Opportunity
+  name: Order
+  name: Order Processor
+  name: Outbound Integration
+  name: Party
+  name: Policy
+  name: Polling Connector
+  name: Rules Engine - Attachment
+  name: Rules Engine - Financial
+  name: Rules Engine - Outbound
+  name: Rules Engine - OutboundParty
+  name: Search
+  name: Service Bus Connector
+  name: Spare Parts Business
+  name: Tasklist
+  name: Timeline
+  name: Virus Scan Listener
+- name: ServicesWaitFirst
+  type: object
+  default: 
+  name: Generic
+#__MaintenanceReplacement__
+  
+# Environment Selection
+- name: Stages
+  type: object
+  default:
+  name: DEV
+      serviceConnection: NEW-IG-DEV01
+  name: DEVPOC
+      serviceConnection: NEW-IG-DEV01
+  name: TST
+      serviceConnection: NEW-IG-TST01
+  name: UAT
+      serviceConnection: NEW-IG-TST01
+  name: STG
+      serviceConnection: NEW-IG-STG01
+  name: TRN
+      serviceConnection: NEW-IG-TST01
+  name: DEM
+      serviceConnection: NEW-IG-STG01
+  name: PRD
+      serviceConnection: IG-PRD01
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+stages:
+- template: /DeploymentTemplates/PlatformDeployment/Stages/PlatformDeploymentEnvironmentStages.yml
+  parameters:
+    stages: ${{ parameters.Stages }}
+    stageFlags:
+      DEV: ${{ parameters.DEV }}
+      DEVPOC: ${{ parameters.DEVPOC }}
+      TST: ${{ parameters.TST }}
+      UAT: ${{ parameters.UAT }}
+      STG: ${{ parameters.STG }}
+      TRN: ${{ parameters.TRN }}
+      DEM: ${{ parameters.DEM }}
+      PRD: ${{ parameters.PRD }}    
+    jobsToRun:      ${{ parameters.jobsToRun }}
+    buildAgentPool: ${{ parameters.buildAgentPool }}
+    DeployGeneric: ${{ parameters.DeployGeneric }}
+    ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+    Services: ${{ parameters.Services }}
+    project: ${{ parameters.Project }}
+    CustomDeployment: ${{ parameters.CustomDeployment }}
+    CustomDeploymentVariables: ${{ parameters.CustomDeploymentVariables }}
+
+    

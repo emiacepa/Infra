@@ -1,0 +1,6 @@
+variables:
+#__MaintenanceReplacement__
+         Connector:                    true
+         Operational:                  true
+         Outbound Integration:         true
+#__MaintenanceReplacement__

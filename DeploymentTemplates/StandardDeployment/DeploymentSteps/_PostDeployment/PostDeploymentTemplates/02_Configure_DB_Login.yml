@@ -1,0 +1,126 @@
+parameters:
+  SubscriptionName: ""
+  condition: ""
+  retryCount: 1
+
+steps:
+task: AzurePowerShell@5
+    displayName: 🔧🛢️ Configure DB Login and Firewall Rules
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    condition: ${{ parameters.condition }}
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: "InlineScript"
+      Inline: |
+
+        #Firewall
+        [array] $ServicePrincipals = @()
+        if ($env:SERVICEPRINCIPALS.length -gt 0) {
+          $ServicePrincipals = $env:SERVICEPRINCIPALS.Split(',')
+        }
+        [string] $sqlDatabaseMiscFirewallRules = $env:SQLDATABASEFIREWALLRULES
+        [string] $sqlDatabaseFirewallRules = $env:SQLDATABASEFIREWALLRULESIPRANGESLIST
+        if ('true' -eq $env:CLEARALLFIREWALLRULES) {
+          [bool] $ClearAllFirewallRules = 1
+        } else {
+          [bool] $ClearAllFirewallRules = 0
+        }
+
+        . $(System.DefaultWorkingDirectory)/DeploymentTemplates/StandardDeployment/DeploymentSteps/_Postdeployment/PostDeploymentTemplates/Powershell/dbLoginHelpers.ps1
+
+        # Get credentials from Key Vault (these will be strings)
+        Get-KeyVaultSecret -SecretName $env:SQLADMINUSERNAMESECRETNAME -VaultName $env:KEYVAULTNAME -Description "SQL admin login" -VariableName "sqlAdmLogin"
+        Get-KeyVaultSecret -SecretName $env:APPUSERNAMESECRETNAME -VaultName $env:KEYVAULTNAME -Description "app username" -VariableName "sqlLogin"
+
+        # Get passwords (these will be SecureString)
+        Get-KeyVaultPasswordSecret -SecretName $env:SQLADMINPASSWORDSECRETNAME -VaultName $env:KEYVAULTNAME -Description "SQL admin password" -VariableName "sqlAdminPw"
+        Get-KeyVaultPasswordSecret -SecretName $env:APPPASSWORDSECRETNAME -VaultName $env:KEYVAULTNAME -Description "app password" -VariableName "loginPassword"
+
+        # Get RBT credentials
+        Get-RbtKeyVaultSecret -SecretName $env:APPRBTUSERNAMESECRETNAME -VaultName $env:KEYVAULTNAME -AppName $env:APPNAME -EnableWebJob ($env:AddAppServiceWebJob -eq 'true')
+
+        # Set ADDREPORTINGSERVICE when APPNAME = globaldata
+        if ($env:APPNAME -eq "globaldata"){
+          $env:ADDREPORTINGSERVICE = 'true'
+        }
+        # Initialize array and collect all connection strings
+        Write-Host "`nGetting connection strings"
+        $ConnectionStringJsons = @(
+            (Add-ServiceConnectionString -ServiceFlag "ADDAPPSERVICEAPI" -ConnectionStringVar "APICONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDBFFSERVICE" -ConnectionStringVar "BFFCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDFILEUPLOADSERVICE" -ConnectionStringVar "FILEUPLOADCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDCOMMSSERVICE" -ConnectionStringVar "FUNCTIONCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDCONSUMPTIONFUNCTIONSERVICE" -ConnectionStringVar "FUNCTIONCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDAPPSERVICEWEBJOB" -ConnectionStringVar "JOBSCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDTHUMBNAILSERVICE" -ConnectionStringVar "THUMBNAILCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDAPPFUNCTIONSERVICE" -ConnectionStringVar "FUNCTIONCONNECTIONSTRINGS"),
+            (Add-ServiceConnectionString -ServiceFlag "ADDREPORTINGSERVICE" -ConnectionStringVar "REPORTINGCONNECTIONSTRINGS")
+        ) | Where-Object { $_ -ne $null }
+
+        # Process connection strings and get database list
+        if ($ConnectionStringJsons) {
+            $dbList = ConvertTo-DbList -ConnectionStringJsons $ConnectionStringJsons
+        } 
+        else {
+            Write-Information -InformationAction Continue -MessageData 'ConnectionStringJasons variable is null'
+        }
+        
+        # Configure database users and firewall rules
+        if ($dbList -and $dbList.Length -gt 0 -and $sqlAdmLogin -and $sqlLogin) {
+            Write-Host "##[section]Setting SQL DB User and Firewall Rules"
+            if ($env:APPNAME -ne "globaldata"){
+              Set-SqlDbUser -DatabaseList $dbList `
+                            -DatabaseServer $env:DATASOURCE `
+                            -DatabaseRg $env:DBRESOURCEGROUPNAME `
+                            -SqlAdmLogin $sqlAdmLogin `
+                            -SqlAdminPw $sqlAdminPw `
+                            -SqlLogin $sqlLogin `
+                            -SqlLoginPw $loginPassword `
+                            -RbtLogin $rbtSqlLogin
+            }
+
+            Write-Host "##[section]Setting SQL DB Firewall Rules"
+
+            Set-SqlFirewallRule -ReferenceName 'databaserule' `
+                                -DatabaseList $dbList `
+                                -ServicePrincipals $ServicePrincipals `
+                                -sqlDatabaseFirewallRules $sqlDatabaseFirewallRules `
+                                -sqlDatabaseMiscFirewallRules $sqlDatabaseMiscFirewallRules `
+                                -databaseServer $env:DATASOURCE `
+                                -databaseRg $env:DBRESOURCEGROUPNAME `
+                                -SqlAdmLogin $sqlAdmLogin `
+                                -SqlAdminPw $sqlAdminPw `
+                                -ClearAll $ClearAllFirewallRules
+
+            Write-Information "Database user configuration completed successfully"
+        } else {
+            Write-Warning 'dbList, sqlAdmLogin or sqlLogin has null or empty value. Skipping SQL configuration.'
+        }
+
+      azurePowerShellVersion: "LatestVersion"
+      pwsh: true
+
+task: AzurePowerShell@5
+    displayName: 🔧☁️ Configure storage account
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    condition: ${{ parameters.condition }}
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: "InlineScript"
+      Inline: |
+        # StorageAccount Json Array
+        [string] $StorageJson = $env:STORAGEACCOUNTSTATICWEBSITECONFIG
+
+        #Iterate through Storage Json
+        if (0 -ne $StorageJson.Length) {
+          #Convert Json string to array object
+          $storageList = ConvertFrom-Json -InputObject $StorageJson
+
+          foreach ($storage in $storageList) {
+            Enable-GgStorageStaticWebsite -AccountName $storage.storageAccountName -ResourceGroupName '$(ResourceGroupName)' -IndexDocumentName $storage.IndexPath -ErrorDocumentName $storage.ErrorPath
+          }
+        } else {
+          Write-Warning 'StorageJson variable is null'
+        }
+      azurePowerShellVersion: "LatestVersion"
+      pwsh: true

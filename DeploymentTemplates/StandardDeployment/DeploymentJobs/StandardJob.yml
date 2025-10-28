@@ -1,0 +1,89 @@
+parameters:
+name: service
+    type: string
+    
+name: project
+    type: string
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: jobsToRun
+    type: string
+
+jobs:
+deployment: PreDeployment
+    environment: ${{ parameters.environmentName }}
+    displayName: "Pre-Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"
+    condition:  and(not(canceled()), in('${{ parameters.jobsToRun }}', 'All', 'Pre-Deployment', 'Exclude Post-Deployment'))
+    variables:
+    group: "Service Variables ${{ parameters.service }} - YAML"
+    template: "/Services/${{ parameters.Project }}/${{ parameters.service }}/Variables.yml"
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          download: none
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_PreDeployment/PreDeployment.yml
+              parameters:
+                serviceConnection: ${{ parameters.serviceConnection }}
+                retryCount:         2
+                
+
+deployment: Deployment
+    environment: ${{ parameters.environmentName }}
+    displayName: "Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"
+    dependsOn: PreDeployment
+    condition: and(not(canceled()), in('${{ parameters.jobsToRun }}', 'All', 'Deployment', 'Exclude Pre-Deployment', 'Exclude Post-Deployment'), in(dependencies.PreDeployment.result, 'Succeeded', 'Skipped', 'SucceededWithIssues'))
+    variables:
+    group: "Service Variables ${{ parameters.service }} - YAML"
+    template: "/Services/${{ parameters.Project }}/${{ parameters.service }}/Variables.yml"
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          checkout: Self
+              fetchDepth: 1
+              fetchTags: false
+              
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/Deployment.yml
+              parameters:
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                retryCount:           2
+                # ParameterSourcePath:  ""
+
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/DeploymentStandardStepsList.yml
+              parameters:
+                serviceConnection:  ${{ parameters.serviceConnection }}
+
+deployment: PostDeployment
+    environment: ${{ parameters.environmentName }}
+    displayName: "Post-Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"
+    dependsOn: 
+  Deployment
+  PreDeployment
+    condition: and(not(canceled()), in('${{ parameters.jobsToRun }}', 'All', 'Post-Deployment', 'Exclude Pre-Deployment'), in(dependencies.Deployment.result, 'Succeeded', 'Skipped', 'SucceededWithIssues'), in(dependencies.PreDeployment.result, 'Succeeded', 'Skipped', 'SucceededWithIssues'))
+    variables:
+    group: "Service Variables ${{ parameters.service }} - YAML"
+    template: "/Services/${{ parameters.Project }}/${{ parameters.service }}/Variables.yml"
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          download: none
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_PostDeployment/PostDeployment.yml
+              parameters:
+                serviceConnection: ${{ parameters.serviceConnection }}
+                retryCount:         2

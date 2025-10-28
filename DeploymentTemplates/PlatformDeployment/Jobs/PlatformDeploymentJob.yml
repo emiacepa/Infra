@@ -1,0 +1,113 @@
+parameters:
+name: DeploymentName
+    type: string
+
+name: dependsOn
+    type: object
+    default: []
+
+name: extraCondition
+    type: string
+    default: in(dependencies.FirstWait.result, 'Succeeded', 'Skipped')
+
+name: DeployGeneric
+    type: boolean
+
+name: ServicesWaitFirst
+    type: object
+
+name: Services
+    type: object
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: jobsToRun
+    type: string
+
+name: buildAgentPool
+    type: string
+
+name: project
+    type: string
+
+name: CustomDeployment
+    type: string
+
+name: CustomDeploymentVariables
+    type: object
+    default: []
+
+jobs:
+deployment: ${{ parameters.DeploymentName }}
+    environment: ${{ parameters.environmentName }}
+    displayName: "Platform Deployment (${{ parameters.DeploymentName }})"
+    dependsOn: ${{ parameters.dependsOn }}
+    condition: and(not(canceled()), ${{ parameters.extraCondition }})
+    workspace:
+      clean: all
+    timeoutInMinutes: 420
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+
+        ${{ if eq(parameters.CustomDeployment, 'Run Infra DR Test') }}:
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/PlatformDeploymentSteps.yml
+              parameters:
+                DeployGeneric: ${{ parameters.DeployGeneric }}
+                ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+                Services: ${{ parameters.Services }}
+                environmentName: ${{ parameters.environmentName }}
+                serviceConnection: ${{ parameters.serviceConnection }}
+                jobsToRun: ${{ parameters.jobsToRun }}
+                buildAgentPool: ${{ parameters.buildAgentPool }}
+                project: ${{ parameters.project }}
+                CustomDeployment: Default
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/NotificationSteps.yml
+              parameters:
+                project: ${{ parameters.project }}
+                environmentName: ${{ parameters.environmentName }}
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/PlatformDRDeploymentSteps.yml
+              parameters:
+                ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+                Services: ${{ parameters.Services }}
+                environmentName: ${{ parameters.environmentName }}
+                serviceConnection: ${{ parameters.serviceConnection }}
+                jobsToRun: ${{ parameters.jobsToRun }}
+                buildAgentPool: ${{ parameters.buildAgentPool }}
+                project: ${{ parameters.project }}
+                CustomDeployment: Deploy just Secondary Services
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/NotificationSteps.yml
+              parameters:
+                project: ${{ parameters.project }}
+                environmentName: ${{ parameters.environmentName }}
+                Secondary: true
+
+        ${{ else }}:
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/PlatformDeploymentSteps.yml
+              parameters:
+                DeployGeneric: ${{ parameters.DeployGeneric }}
+                ServicesWaitFirst: ${{ parameters.ServicesWaitFirst }}
+                Services: ${{ parameters.Services }}
+                environmentName: ${{ parameters.environmentName }}
+                serviceConnection: ${{ parameters.serviceConnection }}
+                jobsToRun: ${{ parameters.jobsToRun }}
+                buildAgentPool: ${{ parameters.buildAgentPool }}
+                project: ${{ parameters.project }}
+                CustomDeployment: ${{ parameters.CustomDeployment }}
+                CustomDeploymentVariables: ${{ parameters.CustomDeploymentVariables }}
+
+          template: /DeploymentTemplates/PlatformDeployment/Steps/NotificationSteps.yml
+              parameters:
+                project: ${{ parameters.project }}
+                environmentName: ${{ parameters.environmentName }}
+

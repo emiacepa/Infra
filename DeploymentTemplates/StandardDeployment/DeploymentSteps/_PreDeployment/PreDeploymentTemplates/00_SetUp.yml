@@ -1,0 +1,15 @@
+steps:
+    # - download: GenericARM
+    #   artifact: PsLib
+    #   displayName: 🔧 Download "PsLib" artifacts
+
+  pwsh: |
+        # Get all pipeline variables
+        $variables = Get-ChildItem Env:
+
+        # Display the variables
+        foreach ($variable in $variables) {
+            Write-Host "$($variable.Name) = $($variable.Value)"
+        }
+      errorActionPreference: continue
+      displayName: "🖥️ Info Display"

@@ -1,0 +1,1789 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "name": {
+      "type": "String"
+    },
+    "Sku": {
+      "type": "string",
+      "defaultValue": "Standard_AzureFrontDoor",
+      "allowedValues": [
+        "Standard_AzureFrontDoor",
+        "Premium_AzureFrontDoor"
+      ]
+    },
+    "deployProfile": {
+      "type": "string",
+      "defaultValue": "false"
+    },
+    "wafPolicyName": {
+      "type": "string"
+    },
+    "keyVaultName": {
+      "type": "String"
+    },
+    "DefaultDomain": {
+      "type": "string"
+    },
+    "ExternalDomain": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "ExternalDomainSite": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "estimateApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "estimateApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "globalConfigProxyHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "globalConfigProxyHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "guestApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "guestApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "guestUiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "guestUiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "httpConnectorApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "httpConnectorApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "insightApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "insightApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "insightUiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "insightUiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "integrationApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "integrationApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "motorProxyHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "motorProxyHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "partyApiHost": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "partyApiHostSecondary": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "staticContentHost": {
+      "type": "string",
+      "defaultValue": ""
+    }
+  },
+  "variables": {
+    "defaultDomainName": "[replace(parameters('DefaultDomain'), '.', '-')]",
+    "externalDomainName": "[replace(parameters('ExternalDomain'), '.', '-')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/frontdoorwebapplicationfirewallpolicies",
+      "apiVersion": "2022-05-01",
+      "name": "[parameters('wafPolicyName')]",
+      "location": "Global",
+      "sku": {
+        "name": "Premium_AzureFrontDoor"
+      },
+      "properties": {
+        "policySettings": {
+          "enabledState": "Enabled",
+          "mode": "Prevention",
+          "customBlockResponseStatusCode": 403,
+          "customBlockResponseBody": "UmVxdWVzdCBibG9ja2VkIGJ5IGEgV0FGIHJ1bGU=",
+          "requestBodyCheck": "Enabled"
+        },
+        "customRules": {
+          "rules": []
+        },
+        "managedRules": {
+          "managedRuleSets": [
+            {
+              "ruleSetType": "Microsoft_DefaultRuleSet",
+              "ruleSetVersion": "2.0",
+              "ruleSetAction": "Block",
+              "ruleGroupOverrides": [],
+              "exclusions": []
+            },
+            {
+              "ruleSetType": "Microsoft_BotManagerRuleSet",
+              "ruleSetVersion": "1.0",
+              "ruleGroupOverrides": [],
+              "exclusions": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[parameters('name')]",
+      "location": "Global",
+      "sku": {
+        "name": "[parameters('Sku')]"
+      },
+      "kind": "frontdoor",
+      "properties": {
+        "originResponseTimeoutSeconds": 30
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles/afdendpoints",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1')]",
+      "location": "Global",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles/customdomains",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[format('{0}/{1}', parameters('name'), replace(variables('defaultDomainName'), '.', '-'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('DefaultDomain')]",
+        "tlsSettings": {
+          "certificateType": "ManagedCertificate",
+          "minimumTlsVersion": "TLS12"
+        },
+        "extendedProperties": {
+          "IsInternal": "true"
+        }
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles/customdomains",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[format('{0}/{1}', parameters('name'), replace(variables('externalDomainName'), '.', '-'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/secrets', parameters('name'), 'Product1SslCertificate')]",
+        "[resourceId('Microsoft.Network/frontdoorwebapplicationfirewallpolicies', parameters('wafPolicyName'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('ExternalDomain')]",
+        "tlsSettings": {
+          "certificateType": "CustomerCertificate",
+          "minimumTlsVersion": "TLS12",
+          "secret": {
+            "id": "[resourceId('Microsoft.Cdn/profiles/secrets', parameters('name'), 'Product1SslCertificate')]"
+          }
+        },
+        "preValidatedCustomDomainResourceId": {
+          "id": "[resourceId('Microsoft.Web/staticSites', parameters('ExternalDomainSite'))]"
+        }
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles/secrets",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/Product1SslCertificate')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "parameters": {
+          "type": "CustomerCertificate",
+          "secretSource": {
+            "id": "[concat(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), '/secrets/Product1SSLCertificate')]"
+          },
+          "useLatestVersion": true,
+          "subjectAlternativeNames": []
+        }
+      }
+    },
+    {
+      "condition": "[equals(parameters('deployProfile'), 'true')]",
+      "type": "Microsoft.Cdn/profiles/securitypolicies",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/waf-securityPolicy')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), replace(variables('externalDomainName'), '.', '-'))]"
+      ],
+      "properties": {
+        "parameters": {
+          "wafPolicy": {
+            "id": "[resourceId('Microsoft.Network/frontdoorwebapplicationfirewallpolicies', parameters('wafPolicyName'))]"
+          },
+          "associations": [
+            {
+              "domains": [
+                {
+                  "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), replace(variables('externalDomainName'), '.', '-'))]"
+                }
+              ],
+              "patternsToMatch": [
+                "/*"
+              ]
+            }
+          ],
+          "type": "WebApplicationFirewall"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/configUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/estimateAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/estimate/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/guest/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/insight/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/integrationAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/integration/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/httpConnectorAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/integration/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/motorUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/partyAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/party/discovery/metadata",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 30
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/staticContent')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "loadBalancingSettings": {
+          "sampleSize": 4,
+          "successfulSamplesRequired": 2,
+          "additionalLatencyInMilliseconds": 0
+        },
+        "healthProbeSettings": {
+          "probePath": "/",
+          "probeRequestType": "GET",
+          "probeProtocol": "Https",
+          "probeIntervalInSeconds": 120
+        },
+        "sessionAffinityState": "Disabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/Party')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/PartyFramework')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ResponseHeaders')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/partyAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('partyApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('partyApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/partyAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('partyApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('partyApiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightUI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('insightUiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('insightUiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightUI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('insightUiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('insightUiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/staticContent/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'staticContent')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('staticContentHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('staticContentHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/motorUI/ProxyPrimary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'motorUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('motorProxyHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('motorProxyHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/motorUI/ProxySecondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'motorUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('motorProxyHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('motorProxyHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('guestApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('guestApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('guestApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('guestApiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/integrationAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'integrationAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('integrationApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('integrationApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/integrationAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'integrationAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('integrationApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('integrationApiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/httpConnectorAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('httpConnectorApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('httpConnectorApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/httpConnectorAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('httpConnectorApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('httpConnectorApiHostSecondary')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestUI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('guestUiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('guestUiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/guestUI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('guestUiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('guestUiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/estimateAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'estimateAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('estimateApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('estimateApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/estimateAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'estimateAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('estimateApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('estimateApiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightAPI/Primary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('insightApiHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('insightApiHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/insightAPI/Secondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('insightApiHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('insightApiHostSecondary')]",
+        "priority": 2,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/configUI/ProxyPrimary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('globalConfigProxyHost')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('globalConfigProxyHost')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Enabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/origingroups/origins",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/configUI/ProxySecondary')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "hostName": "[parameters('globalConfigProxyHostSecondary')]",
+        "httpPort": 80,
+        "httpsPort": 443,
+        "originHostHeader": "[parameters('globalConfigProxyHostSecondary')]",
+        "priority": 1,
+        "weight": 50,
+        "enabledState": "Disabled",
+        "enforceCertificateNameCheck": true
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets/rules",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/Party/RewriteHeaders')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'Party')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "order": 0,
+        "conditions": [
+          {
+            "name": "RequestScheme",
+            "parameters": {
+              "typeName": "DeliveryRuleRequestSchemeConditionParameters",
+              "matchValues": [
+                "HTTPS"
+              ],
+              "operator": "Equal",
+              "negateCondition": false,
+              "transforms": []
+            }
+          }
+        ],
+        "actions": [
+          {
+            "name": "ModifyResponseHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "SERVER",
+              "value": "Server"
+            }
+          },
+          {
+            "name": "ModifyResponseHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "X-POWERED-BY",
+              "value": "NA"
+            }
+          }
+        ],
+        "matchProcessingBehavior": "Continue"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets/rules",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/PartyFramework/RewriteHeaders')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'PartyFramework')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "order": 0,
+        "conditions": [
+          {
+            "name": "RequestScheme",
+            "parameters": {
+              "typeName": "DeliveryRuleRequestSchemeConditionParameters",
+              "matchValues": [
+                "HTTPS"
+              ],
+              "operator": "Equal",
+              "negateCondition": false,
+              "transforms": []
+            }
+          }
+        ],
+        "actions": [
+          {
+            "name": "ModifyResponseHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "SERVER",
+              "value": "Server"
+            }
+          },
+          {
+            "name": "ModifyResponseHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "X-POWERED-BY",
+              "value": "NA"
+            }
+          }
+        ],
+        "matchProcessingBehavior": "Continue"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets/rules",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ResponseHeaders/RewriteHeaders')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]"
+      ],
+      "properties": {
+        "order": 0,
+        "conditions": [
+          {
+            "name": "RequestScheme",
+            "parameters": {
+              "typeName": "DeliveryRuleRequestSchemeConditionParameters",
+              "matchValues": [
+                "HTTPS"
+              ],
+              "operator": "Equal",
+              "negateCondition": false,
+              "transforms": []
+            }
+          }
+        ],
+        "actions": [
+          {
+            "name": "ModifyRequestHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "SERVER",
+              "value": "Server"
+            }
+          },
+          {
+            "name": "ModifyResponseHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleHeaderActionParameters",
+              "headerAction": "Overwrite",
+              "headerName": "X-POWERED-BY",
+              "value": "NA"
+            }
+          }
+        ],
+        "matchProcessingBehavior": "Continue"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets/rules",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/Party/PartyEU')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'Party')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups/origins', parameters('name'), 'partyAPI', 'Primary')]"
+      ],
+      "properties": {
+        "order": 1,
+        "conditions": [
+          {
+            "name": "RequestHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleRequestHeaderConditionParameters",
+              "operator": "Equal",
+              "selector": "accept-businessregion",
+              "negateCondition": false,
+              "matchValues": [
+                "250f17b5-6a72-45f8-a249-664814012407"
+              ],
+              "transforms": []
+            }
+          }
+        ],
+        "actions": [
+          {
+            "name": "UrlRewrite",
+            "parameters": {
+              "typeName": "DeliveryRuleUrlRewriteActionParameters",
+              "sourcePattern": "/",
+              "destination": "/party/",
+              "preserveUnmatchedPath": true
+            }
+          },
+          {
+            "name": "RouteConfigurationOverride",
+            "parameters": {
+              "typeName": "DeliveryRuleRouteConfigurationOverrideActionParameters",
+              "originGroupOverride": {
+                "originGroup": {
+                  "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]"
+                },
+                "forwardingProtocol": "HttpsOnly"
+              }
+            }
+          }
+        ],
+        "matchProcessingBehavior": "Stop"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/rulesets/rules",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/PartyFramework/PartyEU')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'PartyFramework')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups/origins', parameters('name'), 'partyAPI', 'Primary')]"
+      ],
+      "properties": {
+        "order": 3,
+        "conditions": [
+          {
+            "name": "RequestHeader",
+            "parameters": {
+              "typeName": "DeliveryRuleRequestHeaderConditionParameters",
+              "operator": "Equal",
+              "selector": "accept-businessregion",
+              "negateCondition": false,
+              "matchValues": [
+                "250f17b5-6a72-45f8-a249-664814012407"
+              ],
+              "transforms": []
+            }
+          }
+        ],
+        "actions": [
+          {
+            "name": "UrlRewrite",
+            "parameters": {
+              "typeName": "DeliveryRuleUrlRewriteActionParameters",
+              "sourcePattern": "/",
+              "destination": "/framework/",
+              "preserveUnmatchedPath": true
+            }
+          },
+          {
+            "name": "RouteConfigurationOverride",
+            "parameters": {
+              "typeName": "DeliveryRuleRouteConfigurationOverrideActionParameters",
+              "originGroupOverride": {
+                "originGroup": {
+                  "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]"
+                },
+                "forwardingProtocol": "HttpsOnly"
+              }
+            }
+          }
+        ],
+        "matchProcessingBehavior": "Stop"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/estimateAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'estimateAPI')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'estimateAPI')]"
+        },
+        "originPath": "/estimate/",
+        "ruleSets": [],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/estimate/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/guestAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestAPI')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestAPI')]"
+        },
+        "originPath": "/guest/",
+        "ruleSets": [],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/eu/guest/api/guest/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/guestUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestUI')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'guestUI')]"
+        },
+        "originPath": "/",
+        "ruleSets": [],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/eu/guest",
+          "/eu/guest/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/insightAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightAPI')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightAPI')]"
+        },
+        "originPath": "/insight/",
+        "ruleSets": [],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/eu/insight/api/insight/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/configAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]"
+        },
+        "originPath": "/api/globalconfig/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/globalconfig/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/configUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'configUI')]"
+        },
+        "originPath": "/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/eu/globalconfig",
+          "/eu/globalconfig/*",
+          "/globalconfig",
+          "/globalconfig/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/insightUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightUI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'insightUI')]"
+        },
+        "originPath": "/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/eu/insight",
+          "/eu/insight/*",
+          "/us/insight",
+          "/us/insight/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/integrationAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]"
+        },
+        "originPath": "/api/integration/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/integration/eu/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/HttpConnectorHealthCheck')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'httpConnectorAPI')]"
+        },
+        "originPath": "/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/integration/eu/health/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/integrationAPIFramework')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'integrationAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'integrationAPI')]"
+        },
+        "originPath": "/framework/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/integration/eu/framework/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/motorUI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'motorUI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'motorUI')]"
+        },
+        "originPath": "/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/*",
+          "/eu/motor",
+          "/eu/motor/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/onboarding')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'staticContent')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'staticContent')]"
+        },
+        "originPath": "/staticcontent/onboarding/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'ResponseHeaders')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/onboarding/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/partyAPI')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'Party')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]"
+        },
+        "originPath": "/party/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'Party')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/party/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Cdn/profiles/afdendpoints/routes",
+      "apiVersion": "2022-05-01-preview",
+      "name": "[concat(parameters('name'), '/ig-Product1/partyFramework')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cdn/profiles/afdendpoints', parameters('name'), 'ig-Product1')]",
+        "[resourceId('Microsoft.Cdn/profiles', parameters('name'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]",
+        "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'PartyFramework')]"
+      ],
+      "properties": {
+        "customDomains": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('externalDomainName'))]"
+          },
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/customdomains', parameters('name'), variables('defaultDomainName'))]"
+          }
+        ],
+        "originGroup": {
+          "id": "[resourceId('Microsoft.Cdn/profiles/origingroups', parameters('name'), 'partyAPI')]"
+        },
+        "originPath": "/framework/",
+        "ruleSets": [
+          {
+            "id": "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('name'), 'PartyFramework')]"
+          }
+        ],
+        "supportedProtocols": [
+          "Http",
+          "Https"
+        ],
+        "patternsToMatch": [
+          "/api/framework/*",
+          "/api/party/framework/*"
+        ],
+        "forwardingProtocol": "HttpsOnly",
+        "linkToDefaultDomain": "Disabled",
+        "httpsRedirect": "Disabled",
+        "enabledState": "Enabled"
+      }
+    }
+  ]
+}

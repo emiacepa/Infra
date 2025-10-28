@@ -1,0 +1,11 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddThumbnailEventGrid: true
+  AddThumbnailService: true
+  AddAppServiceAPI: true
+  AddAppServicePlan: true
+  AddFileUploadEventGrid: true
+  AddSqlElasticDatabase: true
+  AddStorageAccount: true
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)
+  AddStorageAccountDefender: $(envAddStorageAccountDefender)

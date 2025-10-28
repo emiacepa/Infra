@@ -1,0 +1,65 @@
+parameters:
+name: Project
+    type: string
+
+name: ProjectFullName
+    type: string
+
+name: buildAgentPool
+    type: string
+    default: WEUP-VSTSB
+
+name: condition
+    type: string
+steps:
+pwsh: |
+      # Import maintenance module
+      $modulePath = '$(Build.SourcesDirectory)\ProceduresTemplates\Maintenance\Scripts\AzureDevopsRepoMaintenance.psm1'
+      Import-Module $modulePath -Force
+
+      # Get all services from the Services folder
+      $services = Get-ServicesFromFolder `
+                    -RepositoryPath '$(Build.SourcesDirectory)/Services' `
+                    -ParentFolder '${{ parameters.Project }}'
+
+      # Create or update pipeline for each service
+      foreach ($service in $services) {
+          # Set pipeline variables
+          $pipelineName = "$service"
+          $ServiceFilePath = "Services/${{ parameters.Project }}/$service/$service.yml"
+
+          # Create/Update Azure DevOps pipeline
+          New-AzureDevOpsPipeline `
+              -CollectionUri $(System.CollectionUri) `
+              -ProjectName $(System.TeamProject) `
+              -PipelineName $pipelineName `
+              -PipelineFolder '\Infrastructure\${{ parameters.ProjectFullName }}\Services' `
+              -YamlFilePath $ServiceFilePath `
+              -RepositoryId $(Build.Repository.ID) `
+              -pool '${{ parameters.buildAgentPool }}'
+      }
+    displayName: '${{ parameters.Project }}: Create Repo Pipelines'
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+pwsh: |
+      # Import maintenance module
+      $modulePath = '$(Build.SourcesDirectory)\ProceduresTemplates\Maintenance\Scripts\AzureDevopsRepoMaintenance.psm1'
+      Import-Module $modulePath -Force
+
+      # Get all services from the Services folder
+      $services = Get-ServicesFromFolder `
+                    -RepositoryPath '$(Build.SourcesDirectory)/Services' `
+                    -ParentFolder '${{ parameters.Project }}'      
+
+      # Clean up unused pipeline definitions
+      Remove-UnusedServicesDefinition `
+          -CollectionUri $(System.CollectionUri) `
+          -ProjectName $(System.TeamProject) `
+          -RepositoryId $(Build.Repository.ID) `
+          -ParentFolder '\Infrastructure\${{ parameters.ProjectFullName }}\Services' `
+          -ExistingServices $services
+    displayName: '${{ parameters.Project }}: Remove not matching Repo Pipelines'
+    condition: and(succeeded(),${{ parameters.condition }}, eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

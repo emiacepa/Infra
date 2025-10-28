@@ -1,0 +1,8 @@
+variables:
+  AddCosmosDB: true
+  AddLogAnalyticsWorkspace: true
+  AddSignalR: true
+  AddAppFunctionService: true
+  AddAppServicePlan: true
+  AddStorageAccount: true
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)

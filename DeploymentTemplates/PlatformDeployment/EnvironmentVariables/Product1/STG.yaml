@@ -1,0 +1,47 @@
+variables:
+#__MaintenanceReplacement__
+        Audit:                         true
+        BMP Connector:                 false
+        BusinessClients:               true
+        Chat Transcript Connector:     true
+        Container Instance:            true
+        DAT Connector:                 false
+        Document:                      true
+        ErrorManagement:               true
+        Estimate:                      true
+        EventLog:                      true
+        FileCompressor:                true
+        FileExtractor:                 true
+        Financial:                     true
+        FNOL:                          true
+        Generic:                       true
+        Global Config:                 true
+        Global Data:                   false
+        Guest:                         true
+        HTTP Connector:                false
+        IBM Connector:                 false
+        Insight:                       true
+        Integration:                   false
+        Lookup:                        false
+        Motor:                         true
+        Notification:                  true
+        OCRConnector:                  false
+        Operational Outbound:          false
+        Opportunity:                   true
+        Order:                         true
+        Order Processor:               true
+        Outbound Integration:          false
+        Party:                         true
+        Policy:                        true
+        Polling Connector:             true
+        Rules Engine - Attachment:     false
+        Rules Engine - Financial:      false
+        Rules Engine - Outbound:       false
+        Rules Engine - OutboundParty:  false
+        Search:                        true
+        Service Bus Connector:         false
+        Spare Parts Business:          true
+        Tasklist:                      true
+        Timeline:                      true
+        Virus Scan Listener:           true
+#__MaintenanceReplacement__

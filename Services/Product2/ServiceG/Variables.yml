@@ -1,0 +1,15 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddCosmosDB: true
+  AddStorageAccount: true
+  AddSecondaryStorageAccount: $(envAddSecondaryStorageAccount)
+  AddCustomEventGrid: true
+  AddServiceBus: true
+  AddSqlServer: true
+  AddFrontDoorEndpoint: false
+  AddFrontDoorProfile: false
+  AddSqlReportingServer: $(envAddPrimarySqlReportingServer)
+  AddSecondarySqlReportingServer: $(envAddSecondarySqlReportingServer)
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)
+  AddSqlFailoverGroup: $(envAddSqlFailoverGroup)
+  AddSqlReplicationServer: $(envAddSqlReplicationServer)

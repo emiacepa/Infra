@@ -1,0 +1,92 @@
+parameters:
+    SubscriptionName: ""
+    condition: ""
+    retryCount: 1
+
+steps:
+  task: AzurePowerShell@5
+      displayName: "🔧🔐 KeyVault: Service Principals, AD Groups and RBAC Assignments"
+      retryCountOnTaskFailure: ${{ parameters.retryCount }}
+      condition: ${{ parameters.condition }}
+      inputs:
+          azureSubscription: "${{ parameters.SubscriptionName }}"
+          ScriptType: InlineScript
+          Inline: |
+            # Service Principals and Security Groups
+            [array] $ServicePrincipals = $env:SERVICEPRINCIPALS -split ',' | ForEach-Object { $_.Trim() }
+            [array] $SecurityGroups = $env:SECURITYGROUPS -split ',' | ForEach-Object { $_.Trim() }
+
+            # SQL Server Configuration
+            [bool] $addSqlServer = [bool]::TryParse($env:ADDSQLSERVER, [ref] $null)
+            [bool] $addSqlReplicationServer = [bool]::TryParse($env:ADDSQLREPLICATIONSERVER, [ref] $null)
+            [string] $sqlServerName = $env:SQLSERVERNAME
+            [string] $sqlServerReplicationName = $env:SQLSERVERREPLICATIONNAME
+            [string] $adGroupNameDb = $env:ADGROUPNAMEDB
+
+            # Add Service Principals to AD Security Groups
+            Write-Host 'Add Service principals to AD security groups'
+            foreach ($group in $SecurityGroups) {
+                Write-Information -InformationAction Continue -MessageData "Adding service principals to $group"
+                Add-GgAppsToAdGroup -GroupName $group -AppList $ServicePrincipals 
+            }
+
+            # Add SQL Server to Database AD Security Group
+            if ($addSqlServer) { Add-GgAppsToAdGroup -GroupName $adGroupNameDb -AppList $sqlServerName  }
+            if ($addSqlServer -and $addSqlReplicationServer) { Add-GgAppsToAdGroup -GroupName $adGroupNameDb -AppList $sqlServerReplicationName  }
+
+            # RBAC Role Membership
+            [string] $RbacJson = $env:RBACCONFIG
+            [string] $RbacJsonAdditional = $env:RBACCONFIGADDITIONAL
+
+            Write-Host 'Adding RBAC Role Membership'
+            foreach ($rbacJson in @($RbacJson, $RbacJsonAdditional)) {
+                if ($rbacJson) {
+                    $rbacList = ConvertFrom-Json -InputObject $rbacJson
+                    foreach ($rbac in $rbacList) {
+                        Write-Information -InformationAction Continue -MessageData "Adding the $($rbac.type): $($rbac.adObj) the role: $($rbac.role) to the resource: $($rbac.resource)"
+                        Add-GgRoleMembership -SecurityGroupName $rbac.adObj -AzResourceName $rbac.resource -RoleDefinitionName $rbac.role 
+                    }
+                } else {
+                    Write-Information -InformationAction Continue -MessageData 'No RBAC information found'
+                }
+            }
+          azurePowerShellVersion: LatestVersion
+          pwsh: true
+
+  task: AzurePowerShell@5
+      displayName: "🔧🔐 KeyVault: Set Secrets"
+      retryCountOnTaskFailure: ${{ parameters.retryCount }}
+      inputs:
+          azureSubscription: "${{ parameters.SubscriptionName }}"
+          ScriptType: InlineScript
+          Inline: |
+              [string] $SecretsJson = $env:POSTSECRETSLIST
+              if (0 -ne $SecretsJson.Length) {
+                  $TransformedSecrets = Invoke-GgTextTransform -InputText $SecretsJson
+                  $Secrets = ConvertFrom-Json -InputObject $TransformedSecrets
+
+                  foreach ($secret in $Secrets) {
+                      if ($secret.value -eq '') {
+                          Set-GgKeyVaultSecretRandomValue -VaultName $(KeyVaultName) -Name $secret.name
+                          continue
+                      }
+                      if ($secret.value -eq '$') {
+                          Set-GgKeyVaultSecretRandomValue -VaultName $(KeyVaultName) -Name $secret.name -Force
+                          continue
+                      }
+                      if ($secret.value -eq '#') {
+                          Set-GgKeyVaultSecretRandomValue -VaultName $(KeyVaultName) -Name $secret.name -For SqlLogins
+                          continue
+                      }
+                      if ($secret.value -eq '##') {
+                          Set-GgKeyVaultSecretRandomValue -VaultName $(KeyVaultName) -Name $secret.name -For SqlLogins -Force
+                          continue
+                      }
+                      Set-GgKeyVaultSecretValue -VaultName $(KeyVaultName) -Name $secret.name -SecretValue (ConvertTo-SecureString $secret.value -AsPlainText -Force) -Overwrite Different
+                  }
+              }
+              else{
+                  Write-Information -InformationAction Continue -MessageData "Variable POSTSECRETSLIST is empty."
+              }
+          azurePowerShellVersion: LatestVersion
+          pwsh: true

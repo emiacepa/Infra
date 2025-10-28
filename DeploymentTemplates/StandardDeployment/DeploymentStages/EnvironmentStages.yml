@@ -1,0 +1,98 @@
+parameters:
+name: stages
+    type: object
+    default: []
+
+name: stageFlags
+    type: object
+
+name: buildAgentPool
+    type: string
+
+name: project
+    type: string
+
+name: service
+    type: string    
+  
+name: jobsToRun
+    type: string
+
+name: CustomDeployment
+    type: string
+
+name: deploymentVariables
+    type: object
+
+
+stages:
+- ${{ each stage in parameters.stages }}:
+stage: ${{ stage.name }}
+    displayName: '${{ stage.name }}'
+    dependsOn: []
+    ${{ each flag in parameters.stageFlags }}:
+      ${{ if  and(eq(flag.value, true), eq(flag.key, stage.name )) }}:
+        condition: not(canceled())
+      ${{ elseif  and(eq(flag.value, false), eq(flag.key, stage.name )) }}:
+        condition: false
+    variables:
+    name: Service
+        value: '${{ parameters.service }}'
+      # Environment-specific variable groups
+    group: 'Endpoint Variables ${{ parameters.project }} - YAML'
+    group: 'Region Variables ${{ parameters.project }} EU - YAML'
+    group: 'Environment Variables ${{ parameters.project }} ${{ stage.name }} - YAML'
+    group: 'Standard Variables ${{ parameters.project }} - YAML'
+    ${{ if  in( parameters.project , 'Product1', '') }}:
+      group: '${{ parameters.project }} Replication Service Bus - YAML'
+    template: "/Services/${{ parameters.project }}/_ServicesEnvironmentVariables/${{ stage.name }}.yaml"
+    pool:
+      name: '${{ parameters.buildAgentPool }}'
+      demands: bicep
+
+    jobs:
+  ${{ if  eq(parameters.CustomDeployment, 'Deploy just AppSites') }}:
+    template: /DeploymentTemplates/StandardDeployment/DeploymentJobs/JustAppsitesDeploymentJob.yml
+        parameters:
+          service:            ${{ parameters.service }}
+          project:            ${{ parameters.Project }}
+          environmentName:    ${{ stage.name }}
+          serviceConnection:  ${{ stage.serviceConnection }}
+          jobsToRun:          ${{ parameters.jobsToRun }}
+
+  ${{ elseif eq(parameters.CustomDeployment, 'Deploy just Secondary Services') }}:
+    template: /DeploymentTemplates/StandardDeployment/DeploymentJobs/SecondaryServicesJob.yml
+        parameters:
+          service:            ${{ parameters.service }}
+          project:            ${{ parameters.Project }}
+          environmentName:    ${{ stage.name }}
+          serviceConnection:  ${{ stage.serviceConnection }}
+          jobsToRun:          ${{ parameters.jobsToRun }}
+
+  ${{ elseif eq(parameters.CustomDeployment, 'Deploy just AppSettings') }}:
+    template: /DeploymentTemplates/StandardDeployment/DeploymentJobs/JustAppSettingsDeploymentJob.yml
+        parameters:
+          service:            ${{ parameters.service }}
+          project:            ${{ parameters.Project }}
+          environmentName:    ${{ stage.name }}
+          serviceConnection:  ${{ stage.serviceConnection }}
+          jobsToRun:          ${{ parameters.jobsToRun }}
+    
+  ${{ elseif eq(parameters.CustomDeployment, 'Fully custom. Check deploymentVariables param (bottom of the page)') }}:
+    template: /DeploymentTemplates/StandardDeployment/DeploymentJobs/FullyCustomDeploymentJob.yml
+        parameters:
+          service:            ${{ parameters.service }}
+          project:            ${{ parameters.Project }}
+          environmentName:    ${{ stage.name }}
+          serviceConnection:  ${{ stage.serviceConnection }}
+          jobsToRun:          ${{ parameters.jobsToRun }}
+          deploymentVariables: ${{ parameters.deploymentVariables }}
+
+  ${{ else }}:
+    template: /DeploymentTemplates/StandardDeployment/DeploymentJobs/StandardJob.yml
+        parameters:
+          service:            ${{ parameters.service }}
+          project:            ${{ parameters.Project }}
+          environmentName:    ${{ stage.name }}
+          serviceConnection:  ${{ stage.serviceConnection }}
+          jobsToRun:          ${{ parameters.jobsToRun }}

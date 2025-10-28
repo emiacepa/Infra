@@ -1,0 +1,102 @@
+appendCommitMessageToRunName: false
+
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+pipeline: GenericARM
+    project: 'DevOps'
+    source: 'Generic ARM'
+
+parameters:
+
+- name: Project
+  type: string
+  default: Product2
+  values:
+  Product2
+    
+- name: Environment
+  type: string
+  values:
+STG
+PRD
+  default: STG
+
+- name: envs
+  type: object
+  default:
+  name: STG
+      connection:       NEW-IG-STG01
+  name: PRD
+      connection:       IG-PRD01
+
+- name: AddLogAnalyticsWorkspace
+  type: boolean
+  default: false
+
+- name: Services
+  type: object
+  default:
+  name: UKProperty
+      releaseName: NEU - IG.UKProperty
+
+  name: UKP Inbound Integration
+      releaseName: NEU - UKProperty.InboundIntegration
+
+  name: UKP Inbound Processor
+      releaseName: NEU - UKProperty.InboundProcessor
+
+  name: UKP Outbound Integration
+      releaseName: NEU - UKProperty.OutboundIntegration
+
+- name: ServicesWaitFirst
+  type: object
+  default: 
+ name: UKProperty Generic
+
+- name: buildAgentPool
+  type: string
+  default: WEUP-VSTSB
+
+variables:
+- name: envAddAppSecondaryServices
+  value: true
+
+stages:
+- ${{ each env in parameters.envs}}:
+${{ each service in parameters.ServicesWaitFirst }}:
+  stage: ${{env.name}}_DeployInsightsGeneric
+      condition: eq( '${{parameters.Environment}}' , '${{env.name}}' )
+      dependsOn: []
+      pool:
+        name: '${{ parameters.buildAgentPool }}'
+        demands: bicep
+      jobs:
+      template: /DeploymentTemplates/SecondaryServicesDeployment/Jobs/OnlyInsightsDeploymentJob.yml
+          parameters:
+            environmentName:        ${{ env.name }}
+            service:                ${{ service.name }}
+            serviceConnection:      ${{ env.connection }}
+            project:                ${{ parameters.project }}
+            AddLogAnalyticsWorkspace: ${{ parameters.AddLogAnalyticsWorkspace }}
+
+${{ each service in parameters.Services }}:
+  stage: ${{env.name}}_${{ replace(service.name, ' ', '') }}
+      displayName: "${{service.name}} Deploy Secondary Services"
+      condition: eq( '${{parameters.Environment}}' , '${{env.name}}' )
+      pool:
+        name: '${{ parameters.buildAgentPool }}'
+        demands: bicep
+      dependsOn: 
+    ${{env.name}}_DeployInsightsGeneric
+      jobs:
+    template: /DeploymentTemplates/SecondaryServicesDeployment/Jobs/SecondaryServicesDeploymentJob.yml
+        parameters:
+          service:                ${{ service.name }}
+          releaseName:            ${{ service.releaseName }}
+          environmentName:        ${{ env.name }}
+          serviceConnection:      ${{ env.connection }}
+          project:                ${{ parameters.project }}
+          AddLogAnalyticsWorkspace: ${{ parameters.AddLogAnalyticsWorkspace }}

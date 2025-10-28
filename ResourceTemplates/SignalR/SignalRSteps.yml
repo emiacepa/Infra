@@ -1,0 +1,75 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- task: AzurePowerShell@5
+  displayName: "${{ parameters.displayName }}: Validate Event Subscription can be created"
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    ScriptType: InlineScript
+    Inline: |
+      # Determine resource configuration based on deployment type
+      if ('$(AddSignalR)' -eq 'true' -and (-not [string]::IsNullOrWhiteSpace('$(SignalRUpstreamTemplateResource)'))) {    
+          $resourceName  = "$(SignalRUpstreamTemplateResource)"
+          $codeFunction  = 'echo'
+          $variableToSet = 'AddSignalR'
+          $resourceGroupNameToUse = "$(resourceGroupName)"
+      }
+      else {
+          return
+      }
+
+      Write-Host "Checking if function $resourceName exists inside of resource group $resourceGroupNameToUse"
+
+      $functionApp = Get-AzFunctionApp -ResourceGroupName $resourceGroupNameToUse -Name $resourceName
+
+      if ($null -eq $functionApp) {
+          Write-Host "##[warning]Function app not yet deployed. SignalR will not be created."
+          Write-Host "##vso[task.setvariable variable=$variableToSet]false"
+          exit 1
+      }
+
+      Write-Host "Checking if function code has been deployed"
+
+      $functions = Get-AzResource -ResourceGroupName $resourceGroupNameToUse -Name $resourceName -ResourceType 'Microsoft.Web/sites/functions' -ApiVersion '2024-04-01' | Where-Object -Property Trigger -Match -Value $codeFunction
+
+      if ($null -eq $functions) {
+          Write-Host "##[warning]Function code not deployed yet. SignalR will not be created."
+          Write-Host "##vso[task.setvariable variable=$variableToSet]false"
+          exit 1
+      }
+      Write-Host "##vso[task.setvariable variable=$variableToSet]true"
+      Write-Host "Function code has been deployed"
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  continueOnError: true
+  condition: and(succeeded(), ${{ parameters.condition }}, eq(variables.shouldDeploy, 'true'))
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+
+

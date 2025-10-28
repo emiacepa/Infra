@@ -1,0 +1,31 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+- task: AzureResourceGroupDeployment@2
+  displayName: 🦕 ${{ parameters.displayName }}
+  inputs:
+    azureSubscription:  ${{ parameters.serviceConnection }}
+    resourceGroupName:  $(ResourceGroupName)
+    location:           $(AzureLocation)
+    csmFile:            $(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\ARM\resources${{ parameters.resourceType }}.json
+    csmParametersFile:  $(Build.SourcesDirectory)\ResourceTemplates\${{ parameters.resourceType }}\ARM\parameters\${{ parameters.parametersFileName }}.json
+    deploymentName:     $(System.StageName).$(System.JobAttempt)_${{ parameters.resourceType }}_${{ parameters.parametersFileName }}
+  condition: and(succeeded(), ${{parameters.condition}})

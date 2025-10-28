@@ -1,0 +1,12 @@
+variables:
+  envAddAppSecondaryServices: true
+  envAddSqlReplicationServer: true
+  envAddSQLDatabaseToFailover: true
+  envAddSqlFailoverGroup: true
+  envAddStorageAccountDefender: true
+  envAddResourceGroupProtection: true
+  envAddFrontDoorProfile: true
+  envAddPrimarySqlReportingServer: true
+  envAddSecondarySqlReportingServer: true
+  envAddSqlElasticPool: false
+  envAddSecondaryStorageAccount: true

@@ -1,0 +1,40 @@
+parameters:
+name: Services
+    type: object
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: Protection
+    type: string
+    
+jobs:
+${{ each Service in parameters.Services }}:
+  deployment: ${{ replace(replace(Service.name,' ',''),'-','_') }}_Protect
+      environment: ${{ parameters.environmentName }}
+      displayName: "${{ Service.name }}: Protect Azure Resource Group"
+      condition: not(canceled())  
+      variables: 
+    group: "Service Variables ${{ Service.name }} - YAML"
+      workspace:
+        clean: all
+      timeoutInMinutes: 180
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+            download: none
+            template: /ProceduresTemplates/ResourceGroupProtection/Steps/ResourceGroupProtectionSteps.yml
+                parameters: 
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  resourceGroupName: $(resourceGroupName)
+                  Protection: ${{ parameters.Protection }}                
+
+            template: /ProceduresTemplates/ResourceGroupProtection/Steps/ResourceGroupProtectionSteps.yml
+                parameters: 
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  resourceGroupName: $(SecondaryResourceGroupName)
+                  Protection: ${{ parameters.Protection }}

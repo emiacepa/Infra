@@ -1,0 +1,37 @@
+parameters:
+
+- name: Project
+  type: string
+
+- name: ProjectFullName
+  type: string
+
+steps:
+pwsh: |
+      # Import maintenance module
+      $modulePath = '$(Build.SourcesDirectory)\ProceduresTemplates\Maintenance\Scripts\AzureDevopsRepoMaintenance.psm1'
+      Import-Module $modulePath -Force
+      
+      git checkout -b "maintenance/$(Build.BuildId)"
+
+      $yamlFilePath = "$(Build.SourcesDirectory)\ProceduresTemplates\ResourceGroupProtection\${{ parameters.ProjectFullName }}ResourceGroupProtection.yml"
+          
+      $Services = Get-ServicesFromFolder `
+                    -RepositoryPath '$(Build.SourcesDirectory)/Services' `
+                    -ParentFolder '${{ parameters.Project }}'
+       
+      $folderPath = "$(Build.SourcesDirectory)\ProceduresTemplates\ResourceGroupProtection\EnvironmentVariables\${{ parameters.Project }}"
+      $yamlFiles = Get-ChildItem -Path $folderPath -Filter "*.yaml" -Recurse
+      $yamlFiles += Get-ChildItem -Path $folderPath -Filter "*.yml" -Recurse
+      foreach ($file in $yamlFiles) {
+        Write-Host "##[section]Processing file: $($file.FullName)"
+        Update-EnvironmentVariablesYaml -Services $services -YamlFilePath $file.FullName -defaultValue "true"
+      }
+
+      Update-DeprovisionMainYaml -Services $Services -YamlFilePath $yamlFilePath
+              
+      Write-Host "Committing changes and pushing to $(Build.SourceBranch)"
+      git commit -m "MAINTENANCE: Update protection YAML files [skip ci]"
+      git push origin "maintenance/$(Build.BuildId)"
+    displayName: '${{ parameters.Project }}: Update Protection yaml files'
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))

@@ -1,0 +1,144 @@
+parameters:
+
+- name: serviceConnection
+  type: string
+
+- name: deployOnlyAppSettings 
+  type: boolean
+  default: false
+
+- name: deployOnlySecondaryServices 
+  type: boolean
+  default: false
+
+steps:
+- download: none
+
+- template: /ResourceTemplates/AppSites/TransformAppSettings.yml
+  parameters:
+    serviceConnection:     ${{ parameters.serviceConnection }}
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    condition:
+      or(eq(variables['AddAppServiceUI'], 'true'),
+      eq(variables['BmpAppServices'], 'true'),
+      eq(variables['AddAppServiceAPI'], 'true'),
+      eq(variables['AddAppServiceWebJob'], 'true'),
+      eq(variables['AddProxyService'], 'true'),
+      eq(variables['AddCommsService'], 'true'),
+      eq(variables['AddConsumptionFunctionService'], 'true'),
+      eq(variables['AddBffService'], 'true'),
+      eq(variables['AddAppFunctionService'], 'true'),
+      eq(variables['AddThumbnailService'], 'true'))
+
+- template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+  parameters:
+    displayName:          "UI App Service"
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         "AppSites"
+    parametersFileName:   "UI"
+    condition:            eq(variables['AddAppServiceUI'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+  parameters:
+    displayName:          "BMP-UI App Service "
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         "AppSites"
+    parametersFileName:   "BMP-UI"
+    condition:            eq(variables['AddAppServiceUI'],'true'), eq(variables['BmpAppServices'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+  parameters:
+    displayName:          "API App Service"
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         "AppSites"
+    parametersFileName:   "API"
+    condition:            eq(variables['AddAppServiceAPI'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+  parameters:
+    displayName:          "Job App Service"
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         "AppSites"
+    parametersFileName:   "Job"
+    condition:            eq(variables['AddAppServiceWebJob'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/AppServiceSteps.yml
+  parameters:
+    displayName:          "Proxy App Service"
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         "AppSites"
+    parametersFileName:   "Proxy"
+    condition:            eq(variables['AddProxyService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:          'Function App'
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         'AppSites'
+    parametersFileName:   'Functions'
+    condition:            eq(variables['AddAppFunctionService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:          'Comms Function App'
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         'AppSites'
+    parametersFileName:   'ConsumptionFunctions'
+    condition:            eq(variables['AddCommsService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+    AutoScaleConditions:  false
+    
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:          'Consumption Function App'
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         'AppSites'
+    parametersFileName:   'ConsumptionFunctions'
+    condition:            eq(variables['AddConsumptionFunctionService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+    AutoScaleConditions:  false
+
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:          'Bff Function App'
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         'AppSites'
+    parametersFileName:   'Bff'
+    condition:            eq(variables['AddBffService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:          'Thumbnail Function App'
+    serviceConnection:    ${{ parameters.serviceConnection }}
+    resourceType:         'AppSites'
+    parametersFileName:   'Thumbnail'
+    condition:            eq(variables['AddThumbnailService'],'true')
+    AutoScaleConditions:  false
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlySecondaryServices}}
+
+- template: /ResourceTemplates/AppSites/FunctionSteps.yml
+  parameters:
+    displayName:        'RulesEngine Function App'
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       'AppSites'
+    parametersFileName: 'RulesEngine'
+    condition:          eq(variables['AddRulesEngineService'],'true')
+    deployOnlyAppSettings: ${{ parameters.deployOnlyAppSettings }}
+    deployOnlySecondaryServices: ${{ parameters.deployOnlyAppSettings }}

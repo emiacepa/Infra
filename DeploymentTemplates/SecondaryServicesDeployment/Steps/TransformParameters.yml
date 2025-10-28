@@ -1,0 +1,29 @@
+steps:
+
+  task: BicepInstall@0
+      displayName: '🔧 Set up bicep'
+      
+  pwsh: |
+          # Get all pipeline variables
+          $variables = Get-ChildItem Env:
+
+          # Display the variables
+          foreach ($variable in $variables) {
+              Write-Host "$($variable.Name) = $($variable.Value)"
+          }
+      errorActionPreference: continue
+      displayName: "🖥️ Info Display"
+
+  pwsh: |
+          $ArmParameterSourcePathServiceInsightsWorkspace   = "$(Build.SourcesDirectory)/ResourceTemplates/OpInsightWorkspace"
+          $ArmParameterSourcePathServiceInsights            = "$(Build.SourcesDirectory)/ResourceTemplates/AppInsights"
+          $ArmParameterSourcePathServicePlans               = "$(Build.SourcesDirectory)/ResourceTemplates/AppServicePlan"
+          $ArmParameterSourcePathSites                      = "$(Build.SourcesDirectory)/ResourceTemplates/AppSites"
+
+          Invoke-GgBicepParameterTransform -SourcePath $ArmParameterSourcePathServiceInsightsWorkspace -FilesToFind "*.bicepparam"
+          Invoke-GgBicepParameterTransform -SourcePath $ArmParameterSourcePathServiceInsights -FilesToFind "*.bicepparam"
+          Invoke-GgBicepParameterTransform -SourcePath $ArmParameterSourcePathServicePlans -FilesToFind "*.bicepparam"
+          Invoke-GgBicepParameterTransform -SourcePath $ArmParameterSourcePathSites -FilesToFind "*.bicepparam"
+      errorActionPreference: continue
+      displayName: "🔧 Transform Bicep Parameter Files"
+      retryCountOnTaskFailure: 2  

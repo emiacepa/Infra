@@ -1,0 +1,11 @@
+variables:
+  envAddAppSecondaryServices: false
+  envAddSqlReplicationServer: false
+  envAddSQLDatabaseToFailover: false
+  envAddSqlFailoverGroup: false
+  envAddStorageAccountDefender: true
+  envAddFrontDoorProfile: false
+  envAddPrimarySqlReportingServer: false
+  envAddSecondarySqlReportingServer: false
+  envAddSqlElasticPool: false
+  envAddCosmosDB: true

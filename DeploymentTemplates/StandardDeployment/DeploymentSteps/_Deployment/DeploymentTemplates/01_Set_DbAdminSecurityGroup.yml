@@ -1,0 +1,27 @@
+parameters:
+  SubscriptionName: ""
+  retryCount: 1
+  condition: ""
+
+steps:
+task: AzurePowerShell@5
+    displayName: "🔧 Set DB Admin Security Group"
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    condition: ${{ parameters.condition }}
+    inputs:
+      azureSubscription: "${{ parameters.SubscriptionName }}"
+      ScriptType: InlineScript
+      Inline: |
+        $DbAdAdminGroupName = "$(DbAdAdminGroupName)"
+        $systemName         = "$(systemName)"
+
+        Write-Host "Checking $DbAdAdminGroupName id"
+        $dbSecgroup = Get-AzADGroup -DisplayName $DbAdAdminGroupName -ErrorAction Continue
+        Write-Host "Id: $($dbSecgroup.Id)"
+
+        if ($null -ne $dbSecgroup) {
+            Write-Output ('##vso[task.setvariable variable=DBADADMINGROUPSID;]{0}' -f $dbSecgroup.Id)
+            Write-Host ("Variable $DbAdAdminGroupName updated to {0}" -f $dbSecgroup.Id)
+        }
+      azurePowerShellVersion: LatestVersion
+      pwsh: true

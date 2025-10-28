@@ -1,0 +1,16 @@
+variables:
+  AddLogAnalyticsWorkspace: true
+  AddCacheForRedis: true
+  AddServiceBusReplication: true
+  AddServiceBusVirus: true
+  AddSignalR: true
+  AddSqlElasticPool: true
+  AddSqlServer: true
+  AddStorageAccount: true
+  AddSqlFailoverGroup: $(envAddSqlFailoverGroup)
+  AddSqlReplicationServer: $(envAddSqlReplicationServer)
+  AddAppSecondaryServices: $(envAddAppSecondaryServices)
+  AddAutomationAccount: $(envAddAppSecondaryServices)  
+  AddFrontDoorEndpoint: true
+  AddCosmosDB: $(envAddCosmosDB)
+  AddFrontDoorProfile: $(envAddFrontDoorProfile)

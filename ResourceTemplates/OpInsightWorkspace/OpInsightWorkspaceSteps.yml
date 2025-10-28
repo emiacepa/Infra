@@ -1,0 +1,43 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+name: deployOnlySecondaryServices
+    type: boolean
+    default: false
+
+steps:
+- ${{ if  ne(parameters.deployOnlySecondaryServices, true) }}:
+template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+    parameters:
+      displayName:        📈 ${{ parameters.displayName }}
+      serviceConnection:  ${{ parameters.serviceConnection }}
+      resourceType:       ${{ parameters.resourceType }}
+      parametersFileName: ${{ parameters.parametersFileName }}
+      retryCount:         ${{ parameters.retryCount }}
+      condition:          ${{ parameters.condition }}
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsSecondaryRegion.yml
+  parameters:
+    displayName:        📈 Secondary ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}_Secondary
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}, or(eq(variables['AddAppSecondaryServices'],'true'),eq(variables['AddSqlReplicationServer'],'true'))

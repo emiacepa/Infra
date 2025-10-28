@@ -1,0 +1,42 @@
+parameters:
+name: Project
+    type: string
+
+name: ProjectFullName
+    type: string
+
+steps:
+pwsh: |
+      # Import maintenance module
+      $modulePath = '$(Build.SourcesDirectory)\ProceduresTemplates\Maintenance\Scripts\AzureDevopsRepoMaintenance.psm1'
+      Import-Module $modulePath -Force
+
+      git checkout -b "maintenance/$(Build.BuildId)"
+
+      $mainYamlFilePath = "$(Build.SourcesDirectory)\DeploymentTemplates\StandardDeployment\${{ parameters.ProjectFullName }}StandardDeployment.yml"
+      $yamlContent = Get-ServiceYamlTemplate -YamlFilePath $mainYamlFilePath
+          
+      $Services = Get-ServicesFromFolder `
+                    -RepositoryPath '$(Build.SourcesDirectory)/Services' `
+                    -ParentFolder '${{ parameters.Project }}'
+      foreach ($service in $Services){
+          $serviceYamlUpdated = Update-ServiceYaml  `
+            -Service $service `
+            -yamlContent $yamlContent `
+            -YamlFilePath "$(Build.SourcesDirectory)/Services/${{ parameters.Project }}/$service/$service.yml"
+          
+          Update-deploymentVarsYaml  `
+            -Service $service `
+            -DeploymentVariablesPath "$(Build.SourcesDirectory)/Services/${{ parameters.Project }}/$service/Variables.yml" `
+            -yamlContent $serviceYamlUpdated `
+            -YamlFilePath "$(Build.SourcesDirectory)/Services/${{ parameters.Project }}/$service/$service.yml"
+      }
+      Update-StandardMainYaml -Services $Services -YamlFilePath $mainYamlFilePath
+              
+      Write-Host "Committing changes and pushing to $(Build.SourceBranch)"
+      git commit -m "MAINTENANCE: Update Service YAML files and variables files [skip ci]"
+      git push origin "maintenance/$(Build.BuildId)"
+    displayName: "${{ parameters.Project }}: Update yaml main and service files"
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

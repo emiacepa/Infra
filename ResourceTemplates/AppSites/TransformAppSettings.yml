@@ -1,0 +1,197 @@
+parameters:
+  condition: ""
+  serviceConnection: ""
+  retryCount: 1
+  deployOnlyAppSettings: false
+
+steps:
+
+download: GenericARM
+    artifact: SettingTemplates
+    displayName: ⬇️ Download "SettingTemplates" artifacts
+    condition: and(succeeded(), ${{ parameters.condition }})
+
+
+${{ if  ne(parameters.deployOnlyAppSettings, true) }}:
+  task: AzurePowerShell@5
+      displayName: "🖥️ Export Appservice plan sizes"
+      retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+      inputs:
+          azureSubscription: "${{ parameters.serviceConnection }}"
+          ScriptType: InlineScript
+          azurePowerShellVersion: LatestVersion
+          FailOnStandardError: true
+          pwsh: true
+          Inline: |
+              $resourceGroupName = "$(resourceGroupName)"
+              $plans = Get-AzAppServicePlan -ResourceGroupName $resourceGroupName -ErrorAction SilentlyContinue
+              $plansOject = @()
+
+              if ($plans) {
+                  $plans | ForEach-Object {
+
+                      $parseObject = New-Object PSObject -Property @{
+                          Name = $_.Name
+                          Sku  = $_.Sku.size
+
+                      }
+                      $plansOject += $parseObject
+
+                  }
+
+                  $plansOject
+              }# if ($plans)~ {
+              else {
+                  Write-Warning "unable to find app servics in resource group: $resourceGroupName"
+              } 
+
+  task: AzurePowerShell@5
+      displayName: "🖥️ Export Appservice and function settings"
+      retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+      inputs:
+          azureSubscription: "${{ parameters.serviceConnection }}"
+          ScriptType: InlineScript
+          azurePowerShellVersion: LatestVersion
+          FailOnStandardError: true
+          pwsh: true
+          Inline: |
+            [string] $ResourceGroupName = "$env:RESOURCEGROUPNAME"
+            [string] $apiServiceName = "$env:APINAME"
+            [string] $uiServiceName = "$env:UINAME"
+            [string] $functionServiceName = "$env:FRAMEWORKFUNCTIONSNAME"
+            [string] $jobsServiceName = "$env:FRAMEWORKJOBSNAME"
+            [string] $proxyServiceName = "$env:PROXYNAME"
+
+            Write-Output "Resource Group Name: $ResourceGroupName"
+            Write-Output "API Service Name: $apiServiceName"
+            Write-Output "UI Service Name: $uiServiceName"
+            Write-Output "Function Service Name: $functionServiceName"
+            Write-Output "Jobs Service Name: $jobsServiceName"
+            Write-Output "Proxy Service Name: $proxyServiceName"
+
+
+            # API # Check if the resource exists in Azure
+            $apiWebApp = Get-AzWebApp -Name $apiServiceName -ResourceGroupName $ResourceGroupName -ErrorAction SilentlyContinue
+
+            if ($null -eq $apiWebApp) {    
+                Write-Host "Resource '$apiServiceName' does not exist in Azure. Skipping..."    
+            }
+            else {    
+                #output API app settings as json    
+                Write-Information -InformationAction Continue -MessageData ' '    
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                Write-Information -InformationAction Continue -MessageData "App Settings for API: $apiServiceName"   
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                $apiWebApp.SiteConfig.AppSettings | ConvertTo-Json
+            }# UI# Check if the resource exists in Azure
+                
+            $uiWebApp = Get-AzWebApp -Name $uiServiceName -ResourceGroupName $ResourceGroupName -ErrorAction SilentlyContinue
+
+            if ($null -eq $uiWebApp) { 
+                Write-Host "Resource '$uiServiceName' does not exist in Azure. Skipping..."   
+            }
+            else {    
+                #output UI app settings as json    
+                Write-Information -InformationAction Continue -MessageData ' '    
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                Write-Information -InformationAction Continue -MessageData "App Settings for UI: $uiServiceName"    
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                $uiWebApp.SiteConfig.AppSettings | ConvertTo-Json
+            }# Functions# Check if the resource exists in Azure
+
+            $functionWebApp = Get-AzWebApp -Name $functionServiceName -ResourceGroupName $ResourceGroupName -ErrorAction SilentlyContinue
+
+            if ($null -eq $functionWebApp) {
+                Write-Host "Resource '$functionServiceName' does not exist in Azure. Skipping..."
+            }
+            else {
+                #output Function app settings as json    
+                Write-Information -InformationAction Continue -MessageData ' '    
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                Write-Information -InformationAction Continue -MessageData "App Settings for Function: $functionServiceName"    
+                Write-Information -InformationAction Continue -MessageData '###################################'    
+                $functionWebApp.SiteConfig.AppSettings | ConvertTo-Json
+            }# Function Check if the resource exists in Azure
+
+### For multiple instances of AppInsights per platform
+task: AzurePowerShell@5
+    displayName: '🌐🔑 Retrieve Primary AppInsights Keys'
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    inputs:
+      azureSubscription: '${{ parameters.serviceConnection }}'
+      ScriptType: InlineScript
+      Inline: |
+          Write-Host "Configuring primary Application Insights..."
+          $primaryAppInsights = Get-AzApplicationInsights -ResourceGroupName $(RESOURCEGROUPNAME) -Name $(APPINSIGHTSNAME)
+
+          Write-Host "##vso[task.setvariable variable=AppInsightsKey;]$($primaryAppInsights.InstrumentationKey)"
+          Write-Host "##vso[task.setvariable variable=ApplicationInsightsConnectionString;]$($primaryAppInsights.ConnectionString)"
+          Write-Host "Primary Application Insights configuration completed"
+      FailOnStandardError: true
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    condition: and(succeeded(), ne(variables['AppInsightsUniqueInstance'], 'true'), ${{ parameters.condition }})
+
+task: AzurePowerShell@5
+    displayName: '🌐🔑 Retrieve Secondary AppInsights Keys'
+    retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+    inputs:
+      azureSubscription: '${{ parameters.serviceConnection }}'
+      ScriptType: InlineScript
+      Inline: |
+          Write-Host "Configuring secondary Application Insights..."
+          $secondaryAppInsights = Get-AzApplicationInsights -ResourceGroupName $(SECONDARYRESOURCEGROUPNAME) -Name $(APPINSIGHTSNAMESECONDARY)
+          
+          Write-Host "##vso[task.setvariable variable=AppInsightsSecondaryKey;]$($secondaryAppInsights.InstrumentationKey)"
+          Write-Host "##vso[task.setvariable variable=ApplicationInsightsSecondaryConnectionString;]$($secondaryAppInsights.ConnectionString)"
+          Write-Host "Secondary Application Insights configuration completed"
+      FailOnStandardError: true
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    condition: and(not(canceled()), ne(variables['AppInsightsUniqueInstance'], 'true'), eq(variables['AddAppSecondaryServices'], 'true'), ${{ parameters.condition }})
+
+### For unique instance of AppInsights per platform
+task: AzurePowerShell@5
+    displayName: '🌐🔑 Retrieve Primary AppInsights Keys'
+    retryCountOnTaskFailure: ${{ parameters.retryCount }}
+    inputs:
+      azureSubscription: '${{ parameters.serviceConnection }}'
+      ScriptType: InlineScript
+      Inline: |
+          Write-Host "Configuring primary Application Insights..."
+          $primaryAppInsights = Get-AzApplicationInsights -ResourceGroupName '$(GENERICRESOURCEGROUPNAME)' -Name '$(AppInsightsGenericName)'
+
+          Write-Host "##vso[task.setvariable variable=AppInsightsKey;]$($primaryAppInsights.InstrumentationKey)"
+          Write-Host "##vso[task.setvariable variable=ApplicationInsightsConnectionString;]$($primaryAppInsights.ConnectionString)"
+          Write-Host "Primary Application Insights configuration completed"
+      FailOnStandardError: true
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    condition: and(succeeded(), eq(variables['AppInsightsUniqueInstance'], 'true'), ${{ parameters.condition }})
+
+task: AzurePowerShell@5
+    displayName: '🌐🔑 Retrieve Secondary AppInsights Keys'
+    retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+    inputs:
+      azureSubscription: '${{ parameters.serviceConnection }}'
+      ScriptType: InlineScript
+      Inline: |
+          Write-Host "Configuring secondary Application Insights..."
+          $secondaryAppInsights = Get-AzApplicationInsights -ResourceGroupName '$(SECONDARYGENERICRESOURCEGROUPNAME)' -Name '$(AppInsightsGenericNameSecondary)'
+          
+          Write-Host "##vso[task.setvariable variable=AppInsightsSecondaryKey;]$($secondaryAppInsights.InstrumentationKey)"
+          Write-Host "##vso[task.setvariable variable=ApplicationInsightsSecondaryConnectionString;]$($secondaryAppInsights.ConnectionString)"
+          Write-Host "Secondary Application Insights configuration completed"
+      FailOnStandardError: true
+      azurePowerShellVersion: LatestVersion
+      pwsh: true
+    condition: and(not(canceled()), eq(variables['AddAppSecondaryServices'], 'true'), eq(variables['AppInsightsUniqueInstance'], 'true'), ${{ parameters.condition }})
+
+pwsh: |
+      $sourcePath = "$(Pipeline.Workspace)/GenericARM/SettingTemplates"
+      Invoke-GgTextTransform -SourcePath $sourcePath
+    errorActionPreference: continue
+    displayName: "🌐🔧 Transform AppSettings"
+    retryCountOnTaskFailure: ${{ parameters.retryCount }} 
+    condition: and(succeeded(), not(canceled()), ${{ parameters.condition }})
+

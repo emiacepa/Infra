@@ -1,0 +1,23 @@
+variables:
+#__MaintenanceReplacement__
+         Document:              true
+         Estimate:              true
+         EventLog:              true
+         Generic:               true
+         Global Config:         true
+         HTTP Connector:        true
+         Integration:           true
+         Locate UI:             true
+         MicroFrontend UI:      true
+         Motor:                 true
+         Notification:          true
+         Operational Outbound:  true
+         Order:                 true
+         Order Processor:       true
+         Outbound Integration:  true
+         Party:                 true
+         Search:                true
+         Tasklist:              true
+         Timeline:              true
+         Virus Scan Listener:   true
+#__MaintenanceReplacement__

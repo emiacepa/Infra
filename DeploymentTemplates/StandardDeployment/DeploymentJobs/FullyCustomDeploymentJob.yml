@@ -1,0 +1,51 @@
+parameters:
+name: service
+    type: string
+    
+name: project
+    type: string
+
+name: environmentName
+    type: string
+
+name: serviceConnection
+    type: string
+
+name: jobsToRun
+    type: string
+
+name: deploymentVariables
+    type: object
+
+jobs:               
+
+deployment: Deployment
+    environment: ${{ parameters.environmentName }}
+    displayName: "Deployment: ${{ parameters.service }}_${{ parameters.environmentName }}"
+    condition: and(not(canceled()), in('${{ parameters.jobsToRun }}', 'All', 'Deployment', 'Exclude Pre-Deployment', 'Exclude Post-Deployment'))
+    variables:
+    group: "Service Variables ${{ parameters.service }} - YAML"
+    ${{ each deploymentVar in parameters.deploymentVariables }}:
+      name:   ${{ deploymentVar.key }}
+          value:  ${{ deploymentVar.value }}
+
+    workspace:
+      clean: all
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          checkout: Self
+              fetchDepth: 1
+              fetchTags: false
+              
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/Deployment.yml
+              parameters:
+                serviceConnection:    ${{ parameters.serviceConnection }}
+                retryCount:           2
+                # ParameterSourcePath:  ""
+
+          template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/_Deployment/DeploymentStandardStepsList.yml
+              parameters:
+                serviceConnection:  ${{ parameters.serviceConnection }}

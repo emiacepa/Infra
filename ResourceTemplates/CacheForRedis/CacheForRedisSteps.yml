@@ -1,0 +1,49 @@
+parameters:
+name: serviceConnection
+    type: string
+    
+name: displayName
+    type: string
+    
+name: resourceType
+    type: string
+    
+name: parametersFileName
+    type: string
+    
+name: condition
+    type: string
+    
+name: retryCount
+    type: string
+    default: '1'
+
+steps:
+
+- template: /DeploymentTemplates/StandardDeployment/DeploymentSteps/StandardSteps/StandardStepsPrimaryRegion.yml
+  parameters:
+    displayName:        ⚡ ${{ parameters.displayName }}
+    serviceConnection:  ${{ parameters.serviceConnection }}
+    resourceType:       ${{ parameters.resourceType }}
+    parametersFileName: ${{ parameters.parametersFileName }}
+    retryCount:         ${{ parameters.retryCount }}
+    condition:          ${{ parameters.condition }}
+
+- task: AzurePowerShell@5
+  displayName: '⚡🔑 Cache for Redis ConnectionString: Create KeyVault secrets for Redis Cache ConnectionString'
+  inputs:
+    azureSubscription: '${{ parameters.serviceConnection }}'
+    ScriptType: InlineScript
+    Inline: |
+      $redisCacheKey = (Get-AzRedisCacheKey -Name "$(CacheForRedisName)" -ResourceGroupName "$(RESOURCEGROUPNAME)").PrimaryKey
+      $redisCacheConnectionString = "{0}.redis.cache.windows.net:6380,password={1},ssl=True,abortConnect=False" -f "$(CacheForRedisName)", $redisCacheKey
+
+      # Set Keyvault Secret
+      $armOutputsArray= @(
+          [PSCustomObject]@{Name="$(CacheForRedisSecretName)"; Value="$redisCacheConnectionString"}
+      )      
+      Set-GGKeyVaultSecretFromObject -armOutputs $armOutputsArray -keyVaultName "$(APPLICATIONAZUREKEYVAULTNAME)" -ResouceGroup "$(RESOURCEGROUPNAME)"
+    FailOnStandardError: true
+    azurePowerShellVersion: LatestVersion
+    pwsh: true
+  condition: and(succeeded(), ${{ parameters.condition }})
